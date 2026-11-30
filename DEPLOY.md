@@ -1,0 +1,64 @@
+# CodeWithEli Engineering Workplace V3.0 — hosted beta
+
+Status: deployment candidate, not a live deployment. This release preserves V2.3's internship, virtual team, onboarding, five miniature software projects and optional AI coaching. It adds a WSGI production gateway, PostgreSQL support, invite-only registration, a manual account-linked progress backup, persistent request counters, HTTPS cookies and deployment configuration. It is an invitation-only training pilot, not a security-audited public service.
+
+## 1. GitHub
+
+Use the existing GitHub repository `Silomba/Intern-V`. Its visibility was public when checked; change it to private before uploading if you want the training source and reference solutions to stay private. Extract the ZIP and open the `codewitheli-workplace` folder. If upgrading an existing Git repository, copy these files onto a new branch instead of reinitializing or overwriting the repository. Back up existing work.
+
+```powershell
+git init
+git branch -M main
+git add .
+git status
+git diff --cached
+git commit -m "Prepare V3.0 invite-only cloud beta"
+git remote add origin https://github.com/Silomba/Intern-V.git
+git push -u origin main
+```
+
+Never commit the API key, database URL, admin password, invitations or local student data. The `.gitignore` excludes usual secret and database files but does not replace inspection. The repository exists but this package has not been pushed.
+
+## 2. Neon PostgreSQL
+
+Create a PostgreSQL project on Neon using its free plan if available. Copy the connection string from its Connect dialog, retaining TLS settings (`sslmode=require` or stronger). Prefer the pooled URL for the small web service. Use a dedicated database/project for this beta. The app creates its tables automatically on first startup. Existing SQLite accounts and local browser data do not automatically migrate; this is a new account database. Keep backups of earlier evidence.
+
+## 3. Render
+
+Connect the private GitHub repository in Render. Use New > Blueprint, choose the repository and use its root `render.yaml`. The template requests a Free Python web service; verify the plan and any costs before confirming. Enter the following as secret environment values, never as source files:
+
+| Variable | Value |
+|---|---|
+| DATABASE_URL | Neon connection string |
+| CWE_INVITE_CODE | Unique random invitation code, 16–128 characters |
+| CWE_ADMIN_USERNAME | Unique administrator username (3–32 lowercase letters, numbers, underscores, dots, dashes) |
+| CWE_ADMIN_PASSWORD | Unique random password, 16–128 characters |
+| OPENAI_API_KEY | Optional. Add later in Render Environment, only if live AI is wanted |
+| CWE_AI_MODEL | gpt-5-mini (template default; use a model available to your API project) |
+| CWE_PUBLIC_ORIGIN | Optional override: exact HTTPS URL of deployment without a path. Defaults to Render's RENDER_EXTERNAL_URL. |
+
+Generate secrets locally using a password manager. Do not paste them into ChatGPT or commit them to Git. After the administrator account is created and its login verified, remove both admin bootstrap variables from Render (not just one). The bootstrap only creates an admin if none exists. Changing those variables does not reset a password. There is no password recovery UI.
+
+The configuration uses `pip install -r requirements.txt`, `gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 75 --preload 'cloud:production_app()'` and `/health`. Keep one worker/instance for this small pilot. No persistent disk is required because accounts, sessions, evidence, reviews, snapshots and counters are stored in PostgreSQL. The free service may sleep and cold-start. Do not enable paid plans without approval.
+
+After Render reports a successful deployment, open the actual HTTPS service URL shown by Render, not an invented URL. `/portal` is the sign-in and registration page. Sign in as admin, then make a student account using the invitation code. Share the invitation privately with your initial pilot cohort. Rotate the invitation if it leaks.
+
+## 4. Test hosted deployment before inviting students
+
+- GET `/health` returns `ok`; `/portal` renders on the actual HTTPS domain.
+- Register with invitation, sign in, open `/workplace`; incorrect invites and credentials fail.
+- Check the session cookie has Secure, HttpOnly and SameSite=Strict. Verify cross-origin POST and unauthenticated requests fail.
+- Run a failing exercise, repair it, rerun tests and submit a review. Check CSP does not block required worker or UI behavior. Source code is run only in the learner's browser worker; not on the server. Browser practice results can be manipulated; do not treat them as certified assessments. Do not run third-party untrusted code. A browser worker is not a hardened general-purpose sandbox.
+- Settings & data > Cloud progress backup: back up progress; sign in with the same account on another browser and restore. Restore replaces the local snapshot only after confirmation. Save overwrites the latest server snapshot; no automatic sync, merge or version history. A separate account must not be able to see the snapshot.
+- Submit evidence to the account portal; create a mentor and verify authorized review. All mentors can review all evidence in this beta; share only synthetic material. Confirm data persists across a redeploy.
+- Optionally add an API key in Render, then check AI status and send one small consented test request. Limit spending in the API account; request quotas are not a guaranteed monetary cap. AI is disabled in the UI's independent assessment mode, an honor-system setting rather than proctoring.
+
+## 5. Continuous development
+
+Use GitHub Codespaces or your Windows editor. Work on a branch, run `node tests/check.js`, `node tests/check-projects.cjs`, `python tests/check-portal.py`, `python tests/check-ai.py`, and `python tests/check-cloud.py` (unset DATABASE_URL and real API keys before local tests; use a disposable database only). Open a pull request and merge tested changes into main; Render can auto-deploy main. Configure branch protection and review as appropriate. For local Python use `python portal.py --port 8080` and visit `http://127.0.0.1:8080/portal`; the original XAMPP mode also works. Never expose the local development server to the internet.
+
+## 6. Limits and verification
+
+The 32 original reference cases and 30 repository cases passed, as did original local HTTP authorization and mocked AI tests. The new WSGI tests passed with temporary SQLite: host/origin pinning, invitations, secure cookies, CSRF, private backups, persistence across app recreation, quota and CSP headers. PostgreSQL, Gunicorn installation/runtime, actual Render HTTPS and real AI requests still require deployment verification. No live service or database has been created by this release; the existing GitHub repository has not been populated. Do not treat this candidate as production-ready. Prior browser progress is tied to its original origin; export it before migration. This release does not implement automated migration, password recovery, full multiplayer, automated cloud sync, or a hardened remote code runner. Quotas are deliberately restrictive for the initial pilot; review data retention, accessibility, backups, privacy and abuse monitoring before broader public release.
+
+Official references: https://render.com/docs/web-services ; https://render.com/docs/free ; https://render.com/docs/blueprint-spec ; https://neon.com/docs/connect/connect-from-any-app

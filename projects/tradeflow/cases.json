@@ -1,0 +1,199 @@
+[
+  {
+    "label": "Valid order",
+    "args": [
+      {
+        "stock": [
+          {
+            "sku": "A",
+            "quantity": 3,
+            "cents": 1250
+          },
+          {
+            "sku": "B",
+            "quantity": 2,
+            "cents": 500
+          }
+        ],
+        "cart": [
+          {
+            "sku": "A",
+            "quantity": 2
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "total": 2500,
+        "remaining": [
+          {
+            "sku": "A",
+            "quantity": 1,
+            "cents": 1250
+          },
+          {
+            "sku": "B",
+            "quantity": 2,
+            "cents": 500
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "Duplicate SKU exceeds stock",
+    "args": [
+      {
+        "stock": [
+          {
+            "sku": "A",
+            "quantity": 3,
+            "cents": 1250
+          },
+          {
+            "sku": "B",
+            "quantity": 2,
+            "cents": 500
+          }
+        ],
+        "cart": [
+          {
+            "sku": "A",
+            "quantity": 2
+          },
+          {
+            "sku": "A",
+            "quantity": 2
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "status": 409,
+      "body": {
+        "error": "stock"
+      }
+    }
+  },
+  {
+    "label": "Fractional quantity",
+    "args": [
+      {
+        "stock": [
+          {
+            "sku": "A",
+            "quantity": 3,
+            "cents": 1250
+          },
+          {
+            "sku": "B",
+            "quantity": 2,
+            "cents": 500
+          }
+        ],
+        "cart": [
+          {
+            "sku": "A",
+            "quantity": 1.5
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "status": 400,
+      "body": {
+        "error": "quantity"
+      }
+    }
+  },
+  {
+    "label": "Zero quantity",
+    "args": [
+      {
+        "stock": [
+          {
+            "sku": "A",
+            "quantity": 3,
+            "cents": 1250
+          },
+          {
+            "sku": "B",
+            "quantity": 2,
+            "cents": 500
+          }
+        ],
+        "cart": [
+          {
+            "sku": "A",
+            "quantity": 0
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "status": 400,
+      "body": {
+        "error": "quantity"
+      }
+    }
+  },
+  {
+    "label": "Unknown product",
+    "args": [
+      {
+        "stock": [
+          {
+            "sku": "A",
+            "quantity": 3,
+            "cents": 1250
+          },
+          {
+            "sku": "B",
+            "quantity": 2,
+            "cents": 500
+          }
+        ],
+        "cart": [
+          {
+            "sku": "Z",
+            "quantity": 1
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "status": 404,
+      "body": {
+        "error": "unknown sku"
+      }
+    }
+  },
+  {
+    "label": "Empty cart",
+    "args": [
+      {
+        "stock": [
+          {
+            "sku": "A",
+            "quantity": 3,
+            "cents": 1250
+          },
+          {
+            "sku": "B",
+            "quantity": 2,
+            "cents": 500
+          }
+        ],
+        "cart": []
+      }
+    ],
+    "expected": {
+      "status": 400,
+      "body": {
+        "error": "empty cart"
+      }
+    }
+  }
+]

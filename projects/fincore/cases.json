@@ -1,0 +1,126 @@
+[
+  {
+    "label": "New payment",
+    "args": [
+      {
+        "balance": 1000,
+        "ledger": [],
+        "key": "K1",
+        "amount": 200
+      }
+    ],
+    "expected": {
+      "status": 201,
+      "body": {
+        "balance": 800,
+        "ledger": [
+          {
+            "key": "K1",
+            "amount": 200
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "Identical retry",
+    "args": [
+      {
+        "balance": 800,
+        "ledger": [
+          {
+            "key": "K1",
+            "amount": 200
+          }
+        ],
+        "key": "K1",
+        "amount": 200
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "balance": 800,
+        "ledger": [
+          {
+            "key": "K1",
+            "amount": 200
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "Key conflict",
+    "args": [
+      {
+        "balance": 800,
+        "ledger": [
+          {
+            "key": "K1",
+            "amount": 200
+          }
+        ],
+        "key": "K1",
+        "amount": 100
+      }
+    ],
+    "expected": {
+      "status": 409,
+      "body": {
+        "error": "key conflict"
+      }
+    }
+  },
+  {
+    "label": "Insufficient funds",
+    "args": [
+      {
+        "balance": 100,
+        "ledger": [],
+        "key": "K2",
+        "amount": 200
+      }
+    ],
+    "expected": {
+      "status": 409,
+      "body": {
+        "error": "insufficient"
+      }
+    }
+  },
+  {
+    "label": "Invalid amount",
+    "args": [
+      {
+        "balance": 100,
+        "ledger": [],
+        "key": "K2",
+        "amount": -1
+      }
+    ],
+    "expected": {
+      "status": 400,
+      "body": {
+        "error": "invalid"
+      }
+    }
+  },
+  {
+    "label": "Missing key",
+    "args": [
+      {
+        "balance": 100,
+        "ledger": [],
+        "key": "",
+        "amount": 10
+      }
+    ],
+    "expected": {
+      "status": 400,
+      "body": {
+        "error": "invalid"
+      }
+    }
+  }
+]

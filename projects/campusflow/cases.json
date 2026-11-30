@@ -1,0 +1,281 @@
+[
+  {
+    "label": "Eligible registration",
+    "args": [
+      {
+        "method": "POST",
+        "student": "S1",
+        "course": "CS2",
+        "db": {
+          "courses": [
+            {
+              "id": "CS2",
+              "capacity": 2,
+              "prerequisite": "CS1"
+            }
+          ],
+          "students": [
+            {
+              "id": "S1",
+              "passed": [
+                "CS1"
+              ]
+            },
+            {
+              "id": "S2",
+              "passed": []
+            },
+            {
+              "id": "S3",
+              "passed": [
+                "CS1"
+              ]
+            }
+          ],
+          "registrations": []
+        }
+      }
+    ],
+    "expected": {
+      "status": 201,
+      "body": {
+        "student": "S1",
+        "course": "CS2"
+      }
+    }
+  },
+  {
+    "label": "Prerequisite missing",
+    "args": [
+      {
+        "method": "POST",
+        "student": "S2",
+        "course": "CS2",
+        "db": {
+          "courses": [
+            {
+              "id": "CS2",
+              "capacity": 2,
+              "prerequisite": "CS1"
+            }
+          ],
+          "students": [
+            {
+              "id": "S1",
+              "passed": [
+                "CS1"
+              ]
+            },
+            {
+              "id": "S2",
+              "passed": []
+            },
+            {
+              "id": "S3",
+              "passed": [
+                "CS1"
+              ]
+            }
+          ],
+          "registrations": []
+        }
+      }
+    ],
+    "expected": {
+      "status": 403,
+      "body": {
+        "error": "prerequisite"
+      }
+    }
+  },
+  {
+    "label": "Duplicate registration",
+    "args": [
+      {
+        "method": "POST",
+        "student": "S1",
+        "course": "CS2",
+        "db": {
+          "courses": [
+            {
+              "id": "CS2",
+              "capacity": 2,
+              "prerequisite": "CS1"
+            }
+          ],
+          "students": [
+            {
+              "id": "S1",
+              "passed": [
+                "CS1"
+              ]
+            },
+            {
+              "id": "S2",
+              "passed": []
+            },
+            {
+              "id": "S3",
+              "passed": [
+                "CS1"
+              ]
+            }
+          ],
+          "registrations": [
+            {
+              "student": "S1",
+              "course": "CS2"
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "status": 409,
+      "body": {
+        "error": "duplicate"
+      }
+    }
+  },
+  {
+    "label": "Capacity exhausted",
+    "args": [
+      {
+        "method": "POST",
+        "student": "S3",
+        "course": "CS2",
+        "db": {
+          "courses": [
+            {
+              "id": "CS2",
+              "capacity": 2,
+              "prerequisite": "CS1"
+            }
+          ],
+          "students": [
+            {
+              "id": "S1",
+              "passed": [
+                "CS1"
+              ]
+            },
+            {
+              "id": "S2",
+              "passed": []
+            },
+            {
+              "id": "S3",
+              "passed": [
+                "CS1"
+              ]
+            }
+          ],
+          "registrations": [
+            {
+              "student": "S1",
+              "course": "CS2"
+            },
+            {
+              "student": "S2",
+              "course": "CS2"
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "status": 409,
+      "body": {
+        "error": "full"
+      }
+    }
+  },
+  {
+    "label": "Unknown course",
+    "args": [
+      {
+        "method": "POST",
+        "student": "S1",
+        "course": "BAD",
+        "db": {
+          "courses": [
+            {
+              "id": "CS2",
+              "capacity": 2,
+              "prerequisite": "CS1"
+            }
+          ],
+          "students": [
+            {
+              "id": "S1",
+              "passed": [
+                "CS1"
+              ]
+            },
+            {
+              "id": "S2",
+              "passed": []
+            },
+            {
+              "id": "S3",
+              "passed": [
+                "CS1"
+              ]
+            }
+          ],
+          "registrations": []
+        }
+      }
+    ],
+    "expected": {
+      "status": 404,
+      "body": {
+        "error": "not found"
+      }
+    }
+  },
+  {
+    "label": "Wrong method",
+    "args": [
+      {
+        "method": "GET",
+        "student": "S1",
+        "course": "CS2",
+        "db": {
+          "courses": [
+            {
+              "id": "CS2",
+              "capacity": 2,
+              "prerequisite": "CS1"
+            }
+          ],
+          "students": [
+            {
+              "id": "S1",
+              "passed": [
+                "CS1"
+              ]
+            },
+            {
+              "id": "S2",
+              "passed": []
+            },
+            {
+              "id": "S3",
+              "passed": [
+                "CS1"
+              ]
+            }
+          ],
+          "registrations": []
+        }
+      }
+    ],
+    "expected": {
+      "status": 405,
+      "body": {
+        "error": "method"
+      }
+    }
+  }
+]

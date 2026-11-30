@@ -1,0 +1,28 @@
+"""Optional browser-fixture test: pip install playwright; playwright install chromium.
+No navigation to local server; this intentionally omits CSP and mocks storage.
+For full verification, also serve and open the real website locally.
+"""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import os
+root=Path(__file__).resolve().parents[1]
+with sync_playwright() as p:
+    opts={'headless':True}; exe=os.environ.get('CHROMIUM_PATH')
+    if exe:opts['executable_path']=exe
+    b=p.chromium.launch(**opts);page=b.new_page(viewport={'width':1440,'height':900});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.set_content((root/'index.html').read_text().replace('<meta http-equiv="Content-Security-Policy"','<meta data-disabled="Content-Security-Policy"').replace('defer src=','data-unused='));page.evaluate("Object.defineProperty(window,'localStorage',{value:{_data:{},getItem(k){return this._data[k]||null},setItem(k,v){this._data[k]=v}}});window.scrollTo=()=>{}")
+    page.add_style_tag(content=(root/'styles.css').read_text())
+    for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js']:page.add_script_tag(content=(root/js).read_text())
+    page.locator('[data-tour=guest]').click();page.locator('[data-tour=skip]').click()
+    assert 'Good to see' in page.locator('h1').inner_text()
+    for v in ['inbox','roadmap','projects','backlog','workspace','sprint','incident','team','skills','library','portfolio','settings','home']:
+        page.locator(f'[data-view="{v}"]').click();assert page.locator('h1').count()==1,v
+    page.locator('[data-view="projects"]').click();page.locator('[data-work="repo"][data-val="campusflow"]').click();page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests!==null');assert page.evaluate('R(P(state.repo)).tests.some(t=>!t.pass)')
+    page.locator('[data-work="file"][data-val="service.js"]').click();page.locator('#repoCode').fill(page.evaluate('PROJECTS[0].fix["service.js"]'));page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests?.every(t=>t.pass)')
+    page.locator('[data-work="preview"]').click();page.wait_for_function('R(P(state.repo)).preview!==null');assert '201' in page.evaluate('R(P(state.repo)).preview.text')
+    page.locator('input[name="repoDecision"][value="1"]').check();page.locator('#repoNotes').fill('Root cause: missing eligibility and capacity checks. Added service validation and verified regression tests.');page.locator('#commitMessage').fill('fix: validate eligibility');page.locator('[data-work="commit"]').click();page.locator('[data-work="reviewrepo"]').click();assert page.get_by_text('Review passed',exact=True).count();assert page.evaluate('state.teamSim.events.some(e=>e.id==="campusflow-handoff")')
+    page.locator('[data-view="incident"]').click()
+    for k in ['logs','metrics','changes']:page.locator(f'[data-work="inspect"][data-val="{k}"]').click()
+    page.locator('[data-work="mitigate"][data-val="rollback"]').click();page.locator('[data-work="verify"]').click();page.locator('#incidentReport').fill('A leaked handle exhausted the pool after deployment. Rolled back and verified recovery. Add lifecycle tests and alerts.');page.locator('[data-work="closeincident"]').click();assert page.get_by_text('Incident closed',exact=True).count()
+    assert page.evaluate('JSON.parse(localStorage.getItem(KEY)).repos.campusflow.reviews[0].complete');assert not errors,errors
+    b.close();print('PASS: navigation, browser Worker, starter failure, repair, preview, review, incident, mocked storage.')

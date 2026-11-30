@@ -1,0 +1,165 @@
+[
+  {
+    "label": "Owner",
+    "args": [
+      {
+        "records": [
+          {
+            "id": "R1",
+            "patient": "P1",
+            "clinician": "C1",
+            "summary": "Synthetic follow-up",
+            "internalNotes": "Training only"
+          }
+        ],
+        "user": {
+          "role": "patient",
+          "id": "P1"
+        },
+        "id": "R1"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "id": "R1",
+        "patient": "P1",
+        "summary": "Synthetic follow-up"
+      }
+    }
+  },
+  {
+    "label": "Other patient",
+    "args": [
+      {
+        "records": [
+          {
+            "id": "R1",
+            "patient": "P1",
+            "clinician": "C1",
+            "summary": "Synthetic follow-up",
+            "internalNotes": "Training only"
+          }
+        ],
+        "user": {
+          "role": "patient",
+          "id": "P2"
+        },
+        "id": "R1"
+      }
+    ],
+    "expected": {
+      "status": 403,
+      "body": {
+        "error": "forbidden"
+      }
+    }
+  },
+  {
+    "label": "Assigned clinician",
+    "args": [
+      {
+        "records": [
+          {
+            "id": "R1",
+            "patient": "P1",
+            "clinician": "C1",
+            "summary": "Synthetic follow-up",
+            "internalNotes": "Training only"
+          }
+        ],
+        "user": {
+          "role": "clinician",
+          "id": "C1"
+        },
+        "id": "R1"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "id": "R1",
+        "patient": "P1",
+        "summary": "Synthetic follow-up"
+      }
+    }
+  },
+  {
+    "label": "Unassigned clinician",
+    "args": [
+      {
+        "records": [
+          {
+            "id": "R1",
+            "patient": "P1",
+            "clinician": "C1",
+            "summary": "Synthetic follow-up",
+            "internalNotes": "Training only"
+          }
+        ],
+        "user": {
+          "role": "clinician",
+          "id": "C2"
+        },
+        "id": "R1"
+      }
+    ],
+    "expected": {
+      "status": 403,
+      "body": {
+        "error": "forbidden"
+      }
+    }
+  },
+  {
+    "label": "Anonymous",
+    "args": [
+      {
+        "records": [
+          {
+            "id": "R1",
+            "patient": "P1",
+            "clinician": "C1",
+            "summary": "Synthetic follow-up",
+            "internalNotes": "Training only"
+          }
+        ],
+        "user": null,
+        "id": "R1"
+      }
+    ],
+    "expected": {
+      "status": 401,
+      "body": {
+        "error": "authentication"
+      }
+    }
+  },
+  {
+    "label": "Unknown record",
+    "args": [
+      {
+        "records": [
+          {
+            "id": "R1",
+            "patient": "P1",
+            "clinician": "C1",
+            "summary": "Synthetic follow-up",
+            "internalNotes": "Training only"
+          }
+        ],
+        "user": {
+          "role": "patient",
+          "id": "P1"
+        },
+        "id": "R2"
+      }
+    ],
+    "expected": {
+      "status": 404,
+      "body": {
+        "error": "not found"
+      }
+    }
+  }
+]

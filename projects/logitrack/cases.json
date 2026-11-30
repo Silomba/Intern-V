@@ -1,0 +1,202 @@
+[
+  {
+    "label": "Cheaper indirect route",
+    "args": [
+      {
+        "graph": {
+          "A": [
+            {
+              "to": "B",
+              "cost": 3
+            },
+            {
+              "to": "C",
+              "cost": 15
+            }
+          ],
+          "B": [
+            {
+              "to": "C",
+              "cost": 4
+            },
+            {
+              "to": "A",
+              "cost": 2
+            }
+          ],
+          "C": []
+        },
+        "start": "A",
+        "end": "C"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "cost": 7
+      }
+    }
+  },
+  {
+    "label": "Cycle",
+    "args": [
+      {
+        "graph": {
+          "A": [
+            {
+              "to": "B",
+              "cost": 3
+            },
+            {
+              "to": "C",
+              "cost": 15
+            }
+          ],
+          "B": [
+            {
+              "to": "C",
+              "cost": 4
+            },
+            {
+              "to": "A",
+              "cost": 2
+            }
+          ],
+          "C": []
+        },
+        "start": "B",
+        "end": "C"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "cost": 4
+      }
+    }
+  },
+  {
+    "label": "Unreachable reverse",
+    "args": [
+      {
+        "graph": {
+          "A": [
+            {
+              "to": "B",
+              "cost": 3
+            },
+            {
+              "to": "C",
+              "cost": 15
+            }
+          ],
+          "B": [
+            {
+              "to": "C",
+              "cost": 4
+            },
+            {
+              "to": "A",
+              "cost": 2
+            }
+          ],
+          "C": []
+        },
+        "start": "C",
+        "end": "A"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "cost": null
+      }
+    }
+  },
+  {
+    "label": "Same node",
+    "args": [
+      {
+        "graph": {
+          "A": [
+            {
+              "to": "B",
+              "cost": 3
+            },
+            {
+              "to": "C",
+              "cost": 15
+            }
+          ],
+          "B": [
+            {
+              "to": "C",
+              "cost": 4
+            },
+            {
+              "to": "A",
+              "cost": 2
+            }
+          ],
+          "C": []
+        },
+        "start": "A",
+        "end": "A"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "cost": 0
+      }
+    }
+  },
+  {
+    "label": "Disconnected",
+    "args": [
+      {
+        "graph": {
+          "A": [],
+          "B": []
+        },
+        "start": "A",
+        "end": "B"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "cost": null
+      }
+    }
+  },
+  {
+    "label": "Zero cost",
+    "args": [
+      {
+        "graph": {
+          "A": [
+            {
+              "to": "B",
+              "cost": 0
+            }
+          ],
+          "B": [
+            {
+              "to": "C",
+              "cost": 1
+            }
+          ]
+        },
+        "start": "A",
+        "end": "C"
+      }
+    ],
+    "expected": {
+      "status": 200,
+      "body": {
+        "cost": 1
+      }
+    }
+  }
+]
