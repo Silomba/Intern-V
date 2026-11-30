@@ -54,7 +54,6 @@ def make_app(origin):
 
 def production_app():
     if not portal.DATABASE_URL:raise RuntimeError('DATABASE_URL required; cloud cannot use ephemeral SQLite.')
-    if len(os.environ.get('CWE_INVITE_CODE',''))<16:raise RuntimeError('Set a random beta invitation code of at least 16 characters.')
     origin=os.environ.get('CWE_PUBLIC_ORIGIN') or os.environ.get('RENDER_EXTERNAL_URL','')
     app=make_app(origin)
     portal.init()

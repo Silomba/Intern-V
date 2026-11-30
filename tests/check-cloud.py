@@ -6,12 +6,12 @@ if os.environ.get("DATABASE_URL"):raise SystemExit("Unset DATABASE_URL before ru
 import io, json, os, sys, tempfile, urllib.parse
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import portal, cloud
+import portal, cloud, registration
 from wsgiref.util import setup_testing_defaults
 from wsgiref.validate import validator
 with tempfile.TemporaryDirectory() as tmp:
     portal.DB=Path(tmp)/'cloud-test.sqlite3';portal.init()
-    os.environ['CWE_INVITE_CODE']='sample-only-invite-1234'
+    os.environ.pop('RESEND_API_KEY',None);os.environ.pop('CWE_EMAIL_FROM',None)
     app=validator(cloud.make_app('https://beta.example.test'))
     origin='https://beta.example.test';host='beta.example.test'
     def request(path,method='GET',form=None,body=None,cookie='',csrf='',org=origin,hostname=host):
@@ -25,18 +25,22 @@ with tempfile.TemporaryDirectory() as tmp:
         try:data=b''.join(it)
         finally:it.close()
         return (*out,data)
-    def register(name,invite):return request('/register','POST',form={'username':name,'name':name,'password':'TestingPassword123!','invite':invite})
+    def register(name,email):return request('/register','POST',form={'username':name,'name':name,'password':'TestingPassword123!','email':email})
     assert request('/health')[0]==200
     assert request('/',hostname='evil.example')[0]==403
     assert request('/portal.py')[0]==404
     assert request('/workplace')[0]==303
     assert request('/portal')[0]==200
     assert request('/portal')[1]['Referrer-Policy']=='same-origin'
-    assert request('/register','POST',form={'username':'blocked','name':'Blocked','password':'TestingPassword123!','invite':os.environ['CWE_INVITE_CODE']},org='null')[0]==403
-    assert request('/register','POST',form={'username':'blocked','name':'Blocked','password':'TestingPassword123!','invite':os.environ['CWE_INVITE_CODE']},org='https://evil.example')[0]==403
-    assert register('alice','wrong')[0]==403
-    assert register('alice',os.environ['CWE_INVITE_CODE'])[0]==303
-    assert register('bob',os.environ['CWE_INVITE_CODE'])[0]==303
+    assert request('/register','POST',form={'username':'blocked','name':'Blocked','password':'TestingPassword123!','email':'blocked@example.test'},org='null')[0]==403
+    assert request('/register','POST',form={'username':'blocked','name':'Blocked','password':'TestingPassword123!','email':'blocked@example.test'},org='https://evil.example')[0]==403
+    assert register('alice','wrong')[0]==400
+    assert register('alice','alice@example.test')[0]==200
+    assert register('bob','bob@example.test')[0]==200
+    assert register('duplicate','ALICE@example.test')[0]==400
+    assert b'Beta invitation code' not in request('/portal')[2]
+    assert request('/register','POST',form={'username':'bot','name':'Bot','password':'TestingPassword123!','email':'bot@example.test','website':'spam'})[0]==400
+    portal.add_user('admin','Admin','TestingPassword123!','admin')
     def login(name):
         status,h,_=request('/login','POST',form={'username':name,'password':'TestingPassword123!'})
         assert status==303 and 'Secure' in h['Set-Cookie'] and 'HttpOnly' in h['Set-Cookie']
@@ -55,6 +59,28 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request('/api/backup','POST',body={'bad':True},cookie=a,csrf=ac)[0]==400
     for i in range(3):assert portal.reserve_limit('test',3600,3)
     assert not portal.reserve_limit('test',3600,3)
+    with portal.connect() as conn:
+        admin_id=conn.execute('SELECT id FROM users WHERE username=?',('admin',)).fetchone()['id']
+        conn.execute('INSERT INTO sessions VALUES(?,?,?,?)',('admin-test',admin_id,'admin-csrf',9999999999))
+    admin_cookie='cwe_session=admin-test'
+    assert request('/account-state','POST',form={'target':'bob','action':'suspend','csrf':bc},cookie=b)[0]==403
+    assert request('/account-state','POST',form={'target':'bob','action':'suspend','csrf':'admin-csrf'},cookie=admin_cookie)[0]==303
+    assert request('/workplace',cookie=b)[0]==303
+    assert request('/login','POST',form={'username':'bob','password':'TestingPassword123!'})[0]==403
+    assert request('/account-state','POST',form={'target':'bob','action':'restore','csrf':'admin-csrf'},cookie=admin_cookie)[0]==303
+    b,bc=login('bob')
+    # Mock the email delivery, never send to real addresses.
+    os.environ['RESEND_API_KEY']='mock';os.environ['CWE_EMAIL_FROM']='mock@example.test'
+    delivered={}
+    registration.deliver=lambda email,code:delivered.update({email:code}) or True
+    assert register('charlie','charlie@example.test')[0]==200
+    assert request('/login','POST',form={'username':'charlie','password':'TestingPassword123!'})[0]==403
+    form_data={'username':'charlie','password':'TestingPassword123!','code':'wrong'}
+    assert request('/verify-email','POST',form=form_data)[0]==400
+    form_data['code']=delivered['charlie@example.test']
+    assert request('/verify-email','POST',form=form_data)[0]==200
+    login('charlie')
+    os.environ.pop('RESEND_API_KEY');os.environ.pop('CWE_EMAIL_FROM')
     # Re-create WSGI application; database survives app restarts.
     app=validator(cloud.make_app(origin));assert json.loads(request('/api/backup',cookie=a)[2])['snapshot']==snapshot
-    print('PASS: WSGI routing, pinned host/origin, invite gate, Secure cookies, CSRF, private snapshots, persistence across app reload, durable quota and worker CSP. SQLite test database only.')
+    print('PASS: WSGI routing, pinned host/origin, public registration, email verification, suspension, Secure cookies, CSRF, private snapshots, persistence across app reload, durable quota and worker CSP. SQLite test database only.')
