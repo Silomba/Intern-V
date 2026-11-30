@@ -6,6 +6,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlparse
 import ai_service
 import registration
+import google_signin
 from contextlib import contextmanager
 DATABASE_URL=os.environ.get("DATABASE_URL", "").strip()
 CLOUD=False
@@ -48,6 +49,7 @@ def init():
     with connect() as c:
         c.executescript(schema)
         c.executescript(registration.SCHEMA)
+        c.executescript(google_signin.SCHEMA)
 def reserve_limit(bucket,seconds,limit):
     window=int(time.time())//seconds
     with connect() as c:
@@ -69,7 +71,7 @@ def layout(title,body,u=None):
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><script defer src="/portal.js"></script></head><body><header class="topbar"><div class="brand" style="padding:0"><span class="brandmark">&lt;/&gt;</span><strong>CodeWithEli / Review portal</strong></div><div class="topright">{top}</div></header><main class="content" style="max-width:1060px"><div class="pagehead"><div><div class="eyebrow">ACCOUNT & HUMAN REVIEW</div><h1>{E(title)}</h1></div></div>{body}<footer>Training portal · Synthetic training evidence · No accredited credential</footer></main></body></html>'''
 class Handler(BaseHTTPRequestHandler):
     def reply(self,status,body,content='text/html; charset=utf-8',headers=None):
-        b=body.encode() if isinstance(body,str) else body;self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','same-origin');self.send_header('X-Frame-Options','DENY');policy="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        b=body.encode() if isinstance(body,str) else body;self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer' if urlparse(self.path).path==google_signin.CALLBACK else 'same-origin');self.send_header('X-Frame-Options','DENY');policy="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         path=urlparse(self.path).path
         if path=='/workplace':policy=policy.replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'")
         if CLOUD and path!='/runner.js':policy=policy.replace(" 'unsafe-eval' blob:","")
@@ -91,9 +93,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed_host():return self.error_page('Use the local loopback address.',403)
         path=urlparse(self.path).path;u=self.user()
+        if CLOUD and path in ('/auth/google/start',google_signin.CALLBACK):return self.google_auth(path,u)
         if path in ('/','/portal'):
             if not u:
-                signin=form('/login',field('username','Username',maxlength=32)+field('password','Password','password',128),button='Sign in');register=form('/register',field('username','Username',maxlength=32)+field('name','Full name')+(field('email','Email address','email',254) if CLOUD else '')+field('password','Password (12+ characters)','password',128)+(registration.HONEYPOT if CLOUD else ''),button='Create student account').replace('id="username"','id="register_username"').replace('for="username"','for="register_username"').replace('id="password"','id="register_password"').replace('for="password"','for="register_password"');return self.reply(200,layout('Engineering workplace accounts',f'<div class="hero" style="margin-bottom:20px"><div><div class="eyebrow">VIRTUAL SOFTWARE ENGINEERING INTERNSHIP</div><h1>Your first engineering workplace.</h1><p>Repair software, collaborate with simulated colleagues and build practical evidence. A training simulation, not an employment placement.</p></div><div class="hero-graphic"><div class="line"><span>Engineering rotations</span><span>12 weeks</span></div><div class="line"><span>Projects</span><span>5 runnable services</span></div></div></div><div class="grid2"><article class="card"><h2>Sign in</h2>{signin}</article><article class="card"><h2>Student registration</h2>{register}</article></div>{self.email_controls() if CLOUD else ""}<div class="note">Mentor accounts are created by the administrator. Use only synthetic training evidence. Your email is used for account administration and verification.</div>'))
+                signin=form('/login',field('username','Username',maxlength=32)+field('password','Password','password',128),button='Sign in');register=form('/register',field('username','Username',maxlength=32)+field('name','Full name')+(field('email','Email address','email',254) if CLOUD else '')+field('password','Password (12+ characters)','password',128)+(registration.HONEYPOT if CLOUD else ''),button='Create student account').replace('id="username"','id="register_username"').replace('for="username"','for="register_username"').replace('id="password"','id="register_password"').replace('for="password"','for="register_password"');return self.reply(200,layout('Engineering workplace accounts',f'<div class="hero" style="margin-bottom:20px"><div><div class="eyebrow">VIRTUAL SOFTWARE ENGINEERING INTERNSHIP</div><h1>Your first engineering workplace.</h1><p>Repair software, collaborate with simulated colleagues and build practical evidence. A training simulation, not an employment placement.</p></div><div class="hero-graphic"><div class="line"><span>Engineering rotations</span><span>12 weeks</span></div><div class="line"><span>Projects</span><span>5 runnable services</span></div></div></div><div class="grid2"><article class="card"><h2>Sign in</h2>{signin}{self.google_button() if CLOUD else ""}</article><article class="card"><h2>Student registration</h2>{register}</article></div>{self.email_controls() if CLOUD else ""}<div class="note">Mentor accounts are created by the administrator. Use only synthetic training evidence. Your email is used for account administration and verification.</div>'))
             return self.reply(200,layout('Welcome, '+u['name'],self.dashboard(u),u))
         if path=='/workplace':
             if not u or u['role']!='student':return self.redirect()
@@ -117,6 +120,32 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200,r['data'],'application/json',{'Content-Disposition':f'attachment; filename="evidence-{id}.json"'})
         if path[1:] in STATIC and path!='/index.html':return self.reply(200,(ROOT/path[1:]).read_bytes(),mimetypes.guess_type(path)[0] or 'application/octet-stream')
         return self.error_page('Page not found.',404,u)
+    def google_button(self):
+        if not google_signin.ready():return ''
+        return '<div class="actions"><a class="btn" href="/auth/google/start">Continue with Google</a></div><p class="muted">New Google students use their verified Google email. Existing accounts keep their password login.</p>'
+    def google_auth(self,path,u):
+        if not google_signin.ready():return self.error_page('Google Sign-In is not configured.',503)
+        if u:return self.redirect()
+        if path=='/auth/google/start':
+            if not reserve_limit('google-start',60,60):return self.error_page('Sign-in limit reached. Try later.',429)
+            url,state=google_signin.begin(connect,ORIGIN)
+            return self.reply(303,b'',headers={'Location':url,'Set-Cookie':'cwe_google_state='+state+'; Secure; HttpOnly; SameSite=Lax; Path=/auth/google/callback; Max-Age=600'})
+        args=parse_qs(urlparse(self.path).query,keep_blank_values=True,max_num_fields=12)
+        try:
+            cookies=SimpleCookie(self.headers.get('Cookie',''));cookie=cookies.get('cwe_google_state')
+            if 'error' in args:raise google_signin.OAuthError('Google sign-in was cancelled.')
+            if any(len(args.get(k,[]))!=1 for k in ('state','code')):raise google_signin.OAuthError('Invalid Google response.')
+            if not reserve_limit('google-callback',60,60):return self.error_page('Sign-in limit reached. Try later.',429)
+            info=google_signin.finish(connect,ORIGIN,args['state'][0],cookie.value if cookie else '',args['code'][0])
+            uid=google_signin.account(connect,info,pw_hash)
+            token=secrets.token_urlsafe(32)
+            with connect() as c:
+                c.execute('DELETE FROM sessions WHERE expires<=?',(int(time.time()),))
+                c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(token,uid,secrets.token_urlsafe(32),int(time.time())+8*3600))
+        except google_signin.OAuthError as exc:return self.error_page(str(exc),403)
+        except INTEGRITY:return self.error_page('An account already exists. Return to the portal and sign in again.',409)
+        except (ValueError,TypeError):return self.error_page('Invalid Google response.',400)
+        return self.reply(200,layout('Google sign-in complete','<article class="card"><p>Your student account is ready.</p><a href="/portal" class="btn primary">Continue to Intern-V</a></article>'),headers={'Set-Cookie':'cwe_session='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'})
     def email_controls(self):
         if not registration.mail_ready():
             return '<div class="note">Email delivery is not configured yet. You can register now, but your email remains unverified.</div>'

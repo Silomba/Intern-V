@@ -17,3 +17,7 @@ services:
         sync: false
       - key: CWE_AI_MODEL
         value: gpt-5-mini
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
