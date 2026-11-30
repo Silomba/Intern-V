@@ -1,0 +1,60 @@
+name: Import verified Intern-V cloud beta
+on:
+  push:
+    branches: [main]
+    paths:
+      - Intern-V_V3.0_Cloud_Beta.zip
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: intern-v-beta-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'Silomba/Intern-V' && github.actor == 'Silomba'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Verify and extract the exact release
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, stat, zipfile
+          archive = pathlib.Path("Intern-V_V3.0_Cloud_Beta.zip")
+          expected = "6dbfc99c7cbee47bee06af33041a8bbca08a6864f41da3ad24eca3030bf300f7"
+          if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+              raise SystemExit("Unexpected archive hash; no files imported.")
+          allowed = {".gitignore", "app.js", "cloud-backup.js", "account.js", "ai-lab.js", "requirements.txt", "onboarding.js", "styles.css", "index.html", "DEPLOY.md", "README.md", "team-engine.js", "workplace.js", "missions.js", "portal.js", "projects.js", "render.yaml", "runner.js", "cloud.py", "ai_service.py", "portal.py"}
+          files = []
+          with zipfile.ZipFile(archive) as z:
+              for entry in z.infolist():
+                  p = pathlib.PurePosixPath(entry.filename)
+                  if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] != "codewitheli-workplace" or stat.S_ISLNK(entry.external_attr >> 16):
+                      raise SystemExit("Unsafe archive entry.")
+                  if entry.is_dir():
+                      continue
+                  rel = pathlib.PurePosixPath(*p.parts[1:])
+                  if not rel.parts or not (str(rel) in allowed or (rel.parts[0] in {"projects", "tests"} and all(not x.startswith(".") for x in rel.parts))):
+                      raise SystemExit(f"Unexpected file: {rel}")
+                  target = pathlib.Path(str(rel))
+                  data = z.read(entry)
+                  if target.exists() and target.read_bytes() != data:
+                      raise SystemExit(f"Refusing to overwrite existing file: {rel}")
+                  files.append((target, data))
+              if len(files) != 66:
+                  raise SystemExit("Unexpected file count.")
+          for target, data in files:
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_bytes(data)
+          archive.unlink()
+          print("Imported all 66 verified source files.")
+          PY
+      - name: Commit and push source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- .gitignore app.js cloud-backup.js account.js ai-lab.js requirements.txt onboarding.js styles.css index.html DEPLOY.md README.md team-engine.js workplace.js missions.js portal.js projects.js render.yaml runner.js cloud.py ai_service.py portal.py projects tests Intern-V_V3.0_Cloud_Beta.zip
+          git commit -m "Import verified Intern-V V3.0 cloud beta"
+          git push origin HEAD:main
