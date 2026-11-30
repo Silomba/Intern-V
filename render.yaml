@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: intern-v
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 75 --preload 'cloud:production_app()'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DATABASE_URL
+        sync: false
+      - key: CWE_INVITE_CODE
+        sync: false
+      - key: CWE_ADMIN_USERNAME
+        sync: false
+      - key: CWE_ADMIN_PASSWORD
+        sync: false
+      - key: CWE_AI_MODEL
+        value: gpt-5-mini
