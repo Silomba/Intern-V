@@ -24,7 +24,7 @@
   if(!window.CWE_ACCOUNT||aiStatusPending)return;
   aiStatusPending=true;
   try{const res=await fetch('/api/ai/status',{cache:'no-store',credentials:'same-origin'});aiTestStatus=res.ok?await res.json():null;}catch{aiTestStatus=null;}
-  finally{aiStatusPending=false;const el=$('#aiDeveloperStatus');if(view==='ai-tools'&&el)el.textContent=aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.';}
+  finally{aiStatusPending=false;const el=$('#aiDeveloperStatus');if(view==='ai-tools'&&el){el.textContent=aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.';const providerEl=$('#aiProviderStatus');if(providerEl)providerEl.textContent=aiTestStatus?.enabled?(aiTestStatus.providerName||'OpenAI')+' · '+(aiTestStatus.model||'Configured model')+' · Configured, not yet tested':'Live provider unavailable';}}
  }
  function aiTools(){
   const tools=[
@@ -35,7 +35,7 @@
   return page('AI Tools','Your engineering AI features in one place. Choose the tool that matches your current task.','ELI / ENGINEERING ASSISTANCE')+
    '<div class="ai-hub-grid">'+tools.map(([title,desc,target,label])=>'<article class="card ai-hub-card"><h2>'+title+'</h2><p>'+desc+'</p>'+
     (target==='reviews'&&!window.CWE_ACCOUNT?'<p class="muted">Sign in to your Intern-V account to save and request reviews.</p>':nav(label,target,'primary'))+'</article>').join('')+'</div>'+
-   '<div class="note ai-hub-note"><strong id="aiDeveloperStatus">'+(aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.')+'</strong><p>Live AI requires a configured provider and available quota. Offline guidance and question banks are labelled separately. AI assistance is restricted in independent assessment mode.</p></div>';
+   '<div class="note ai-hub-note"><p id="aiProviderStatus">'+(aiTestStatus?.enabled?esc((aiTestStatus.providerName||'OpenAI')+' · '+(aiTestStatus.model||'Configured model')):'Checking live provider…')+'</p><strong id="aiDeveloperStatus">'+(aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.')+'</strong><p>Live AI requires a configured provider and available quota. Offline guidance and question banks are labelled separately. AI assistance is restricted in independent assessment mode.</p></div>';
  }
  render=function(next=view){
   if(next==='ai-tools'){view=next;updateChrome();root.innerHTML=aiTools();readAIStatus();}

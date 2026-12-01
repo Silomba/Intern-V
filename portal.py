@@ -148,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_reply(200,{'snapshot':json.loads(r['data']) if r else None,'updated':r['updated'] if r else None})
         if path=='/api/ai/status':
             if not u or u['role']!='student':return self.json_reply(403,{'error':'Student login required.'})
-            return self.json_reply(200,{'enabled':ai_service.configured(),'model':ai_service.model(),'csrf':u['csrf'],'developerMode':ai_test_user(u)})
+            return self.json_reply(200,{'enabled':ai_service.configured(),'model':ai_service.model(),'provider':ai_service.provider(),'providerName':ai_service.provider_name(),'csrf':u['csrf'],'developerMode':ai_test_user(u)})
         if path=='/account.js':
             if not u or u['role']!='student':return self.reply(403,'window.CWE_ACCOUNT=null;','application/javascript')
             return self.reply(200,'window.CWE_ACCOUNT='+json.dumps({'id':u['id'],'name':u['name'],'cloud':CLOUD},ensure_ascii=True)+';','application/javascript')
@@ -270,6 +270,7 @@ class Handler(BaseHTTPRequestHandler):
             switch='disable' if enabled else 'enable'
             intro+='<article class="card" style="margin-bottom:16px"><h2>AI Developer Mode</h2><p><strong>'+('Enabled' if enabled else 'Disabled')+'</strong> · Designated student accounts only.</p><p>Authorized test accounts bypass daily, hourly and per-minute app AI request quotas. Provider billing and concurrency safeguards still apply. Ordinary students retain normal limits.</p>'+form('/ai-test-mode','<input type="hidden" name="action" value="'+switch+'">',u,'Disable developer mode' if enabled else 'Enable developer mode')+'<p><strong>Authorized test accounts:</strong> '+allowlist+'</p>'+form('/ai-test-mode',field('target','Student test account username',maxlength=32)+'<label for="ai_test_action">Action</label><select class="field" name="action" id="ai_test_action"><option value="grant">Grant developer access</option><option value="revoke">Revoke developer access</option></select>',u,'Update test access')+'<p class="muted">Disable Developer Mode before public release. A server environment value of CWE_AI_TEST_MODE=false overrides this setting.</p></article>'
             if CLOUD:intro+='<article class="card" style="margin-bottom:16px"><h2>Email services</h2><p>'+('Resend credentials configured. Delivery needs verification.' if registration.mail_ready() else 'Set RESEND_API_KEY and CWE_EMAIL_FROM on Render.')+'</p><a class="btn" href="/account-security">Recovery email &amp; test delivery</a></article>'
+            intro+='<article class="card" style="margin-bottom:16px"><h2>AI provider diagnostics</h2><p>Provider: '+E(ai_service.provider_name())+' · Model: '+E(ai_service.model())+'</p><p>'+('API key configured. Live response not yet verified by this page.' if ai_service.configured() else 'Provider key missing or provider unsupported.')+'</p><p>Send a small synthetic engineering question only. No student data or secrets are included. Provider quotas and charges may apply.</p>'+form('/ai-provider-test','',u,'Test AI connection')+'</article>'
             intro+='<article class="card"><h2>Account management</h2><p>Latest 100 accounts. Suspend or restore any student or mentor by username; administrator accounts cannot be changed here.</p>'+form('/account-state',field('target','Username',maxlength=32)+'<label for="account_action">Action</label><select class="field" name="action" id="account_action"><option value="suspend">Suspend</option><option value="restore">Restore</option></select>',u,'Update account')+'<div style="overflow:auto"><table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th></tr></thead><tbody>'+''.join(f'<tr><td>{E(a["username"])}</td><td>{E(a["role"])}</td><td>{"Suspended" if a["suspended"] else "Active"}</td><td>{"Verified" if a["email_verified"]==1 else "Unverified" if a["email_verified"]==0 else "Legacy"}</td><td>{a["submissions"]}</td><td>{"Saved" if a["has_backup"] else "None"}</td></tr>' for a in accounts)+'</tbody></table></div></article>'
         else:intro='<article class="card" style="margin-bottom:16px"><h2>Mentor review queue</h2><p>Download submissions, inspect source, independently reproduce tests and record specific feedback. Do not equate automated practice scores with hiring suitability.</p></article>'
         cards=[]
@@ -298,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
                         meta={'kind':evidence['kind'],'workId':evidence['workId'],'revision':str(evidence.get('snapshot',{}).get('at',''))[:40],'retryLive':bool(saved and saved['source']=='local')}
                 except (ValueError,TypeError,AttributeError,RecursionError):pass
                 items.append({'id':row['id'],'title':row['label'],'created':str(row['created']),'feedback':entries,**meta})
-        return self.json_reply(200,{'items':items,'csrf':u['csrf'],'liveEnabled':ai_service.configured(),'developerMode':ai_test_user(u)})
+        return self.json_reply(200,{'items':items,'csrf':u['csrf'],'liveEnabled':ai_service.configured(),'provider':ai_service.provider(),'providerName':ai_service.provider_name(),'developerMode':ai_test_user(u)})
     def review_submit(self,eli=False):
         u=self.user()
         if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
@@ -308,6 +309,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<n<=2*1024*1024:return self.json_reply(413,{'error':'Submission must be under 2 MiB.'})
             body=json.loads(self.rfile.read(n).decode())
             if not isinstance(body,dict):raise ValueError()
+            if eli and body.get('liveConsent') is True and not ai_service.consent_matches(body.get('consentProvider')):return self.json_reply(409,{'error':'AI provider changed. Refresh and consent to the current provider.'})
             if eli and 'retryId' in body:
                 retry_id=body['retryId']
                 if type(retry_id) is not int or retry_id<1 or body.get('liveConsent') is not True or body.get('trainingMode') not in ('learning','workplace'):raise ValueError()
@@ -316,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not stored:return self.json_reply(404,{'error':'An offline review eligible for retry was not found.'})
                 old=json.loads(stored['data'])
                 if not isinstance(old,dict):raise ValueError()
-                body={**old,'liveConsent':True,'trainingMode':body['trainingMode']}
+                body={**old,'liveConsent':True,'trainingMode':body['trainingMode'],'consentProvider':body.get('consentProvider')}
             title=body.get('title'); kind=body.get('kind'); work_id=body.get('workId'); snapshot=body.get('snapshot'); comment=body.get('comment','')
             if not isinstance(title,str) or not 1<=len(title.strip())<=60 or kind not in ('assignment','project') or not isinstance(work_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}',work_id) or not isinstance(snapshot,dict) or (type(snapshot.get('complete')) is not bool if eli else snapshot.get('complete') is not True) or not isinstance(comment,str) or len(comment)>2000:raise ValueError()
             data={'format':'Unverified student-supplied practice evidence','kind':kind,'workId':work_id,'title':title.strip(),'snapshot':snapshot,'comment':comment}
@@ -350,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif not ai_daily_allowed(u,developer):reason='Daily live AI allowance reached.'
                 else:
                     try:
-                        result=call_ai(u,{'mode':'code_review','role':'DK','trainingMode':body['trainingMode'],'question':'Review the submitted practice snapshot against its acceptance criteria. Provide structured, evidence-linked findings and a next revision step. Treat reported tests as unverified.','context':data,'consent':True},developer)
+                        result=call_ai(u,{'mode':'code_review','role':'DK','trainingMode':body['trainingMode'],'question':'Review the submitted practice snapshot against its acceptance criteria. Provide structured, evidence-linked findings and a next revision step. Treat reported tests as unverified.','context':data,'consent':True,'consentProvider':body.get('consentProvider')},developer)
                         if result.get('incomplete'):reason='Live response was incomplete; local feedback was saved.'
                         else:
                             report=eli_mentor.pack(result.get('report'),data)
@@ -394,6 +396,7 @@ class Handler(BaseHTTPRequestHandler):
         if not 0<n<=48000:return self.json_reply(413,{'error':'Request too large or empty.'})
         try:
             data=json.loads(self.rfile.read(n))
+            if isinstance(data,dict) and data.get('consent') is True and not ai_service.consent_matches(data.get('consentProvider')):return self.json_reply(409,{'error':'AI provider changed. Refresh and consent to the current provider.'})
             developer=ai_test_user(u)
             if ai_service.configured() and not ai_daily_allowed(u,developer):return self.json_reply(429,{'error':'Daily beta AI allowance reached.'})
             return self.json_reply(200,call_ai(u,data,developer))
@@ -501,6 +504,14 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/logout':
                 with connect() as c:c.execute('DELETE FROM sessions WHERE token=?',(self.token(),))
                 return self.redirect(cookie='cwe_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+            if path=='/ai-provider-test' and u['role']=='admin':
+                if not reserve_limit('ai-provider-test:'+str(u['id']),3600,3):return self.error_page('AI diagnostics limit reached. Try later.',429,u)
+                started=time.monotonic()
+                try:
+                    result=ai_service.ask(u['id'],{'mode':'debug','role':'DK','trainingMode':'learning','question':'In one sentence, explain the purpose of a regression test.','context':{'brief':'Synthetic connection test; no student data.'},'consent':True,'consentProvider':ai_service.provider()},developer=True)
+                    if result.get('incomplete') or not result.get('answer'):raise ai_service.AIError('Provider returned an incomplete diagnostic answer.',502)
+                    return self.reply(200,layout('AI connection test passed','<article class="card"><p>'+E(ai_service.provider_name())+' · '+E(result.get('model',''))+' · '+str(round(time.monotonic()-started,2))+' seconds</p><p>'+E(result['answer'])+'</p><a class="btn" href="/portal">Back to dashboard</a></article>',u))
+                except ai_service.AIError as exc:return self.error_page('AI connection test: '+str(exc),exc.status,u)
             if path=='/ai-test-mode' and u['role']=='admin':
                 action=f.get('action','')
                 with connect() as c:

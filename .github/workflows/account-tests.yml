@@ -19,6 +19,7 @@ jobs:
       - run: python tests/check-portal.py
       - run: python tests/check-google.py
       - run: python tests/check-ai.py
+      - run: python tests/check-groq.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

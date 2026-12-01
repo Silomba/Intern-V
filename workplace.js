@@ -90,7 +90,7 @@ function liveStart(){
  if(interviewBusy)return;
  if(state.mode==='assessment'){toast('Live AI is disabled in independent assessment mode. Use the offline question bank.');return;}
  if(!window.CWE_ACCOUNT){toast('Sign in to use live ELI interviews.');return;}
- if(!confirm('Start a live ELI interview? Your questions and up to four recent answers are sent to OpenAI for follow-ups. Do not include personal information or secrets. Each question uses one AI request.'))return;
+ // Provider-specific consent is obtained after fetching the current provider configuration, before any work is transmitted.
  state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',roundId:Date.now().toString(36)};interviewError='';save();generateInterviewQuestion();
 }
 async function generateInterviewQuestion(){
@@ -101,10 +101,16 @@ async function generateInterviewQuestion(){
  try{
   const auth=await fetch('/api/ai/status',{cache:'no-store',credentials:'same-origin'});if(!auth.ok)throw Error('Your session or AI service is unavailable.');
   const config=await auth.json();if(!config.enabled)throw Error('Live AI is not configured. Use offline practice or contact the administrator.');
+  if(state!==owner||state.liveInterview!==s||s.index!==index||state.mode==='assessment')return;
+  const provider=config.provider||'openai';
+  if(s.consentProvider!==provider){
+   if(!confirm('Allow '+(config.providerName||'OpenAI')+' to receive your interview questions and up to four recent answers for follow-ups? Do not include personal information or secrets. Each question uses one AI request.'))throw Error('Live interview consent not granted. Retry or use the offline question bank.');
+   s.consentProvider=provider;save();
+  }
   const previousQuestions=[...(Array.isArray(state.interviewQuestionHistory)?state.interviewQuestionHistory:[]),...s.questions.map(x=>x.question)].filter(x=>typeof x==='string');
   const unique=[...new Set(previousQuestions)].slice(-40).map(x=>x.slice(0,500));
   const recentAnswers=s.answers.slice(-4).map(x=>({question:String(x.question).slice(0,500),answer:String(x.answer||'').slice(0,1000)}));
-  const payload={mode:'interview_question',role:'DK',trainingMode:state.mode,question:'Generate the next technical interview question.',context:{number:index+1,previousQuestions:unique,recentAnswers},consent:true};
+  const payload={mode:'interview_question',role:'DK',trainingMode:state.mode,question:'Generate the next technical interview question.',context:{number:index+1,previousQuestions:unique,recentAnswers},consent:true,consentProvider:provider};
   while(new TextEncoder().encode(JSON.stringify(payload.context)).length>23000&&unique.length>10)unique.shift();
   if(new TextEncoder().encode(JSON.stringify(payload.context)).length>23000)throw Error('Interview context exceeds the size limit.');
   const response=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':config.csrf},body:JSON.stringify(payload)});
@@ -113,7 +119,7 @@ async function generateInterviewQuestion(){
   if(state===owner&&state.liveInterview===s&&s.index===index){
    s.questions[index]={question:data.question,topic:data.topic,difficulty:data.difficulty,model:data.model||'AI'};
    state.interviewQuestionHistory=[...new Set([...previousQuestions,data.question])].slice(-40);
-   state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'interview_question',context:'interview',provider:'OpenAI'}].slice(-200);save();
+   state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'interview_question',context:'interview',provider:data.provider||provider}].slice(-200);save();
   }
  }catch(e){if(state===owner&&state.liveInterview===s)interviewError=String(e.message||'Live AI is unavailable.');}
  finally{interviewBusy=false;renderInterviewOnly();}

@@ -84,14 +84,14 @@
    (busy?'<div class="eli-bubble eli-assistant" role="status">Preparing guidance…</div>':'')+'</div><div class="eli-composer"><label for="mentorIntent">What help do you need?</label><select id="mentorIntent">'+[['start','How do I start?'],['next','Give me the next hint'],['attempt','Check my approach'],['verify','How do I test my solution?']].map(([k,l])=>'<option value="'+k+'" '+(intent===k?'selected':'')+'>'+l+'</option>').join('')+'</select>'+
    '<label for="aiQuestion">What have you tried? '+(intent==='attempt'?'(required)':'(optional)')+'</label><textarea id="aiQuestion" rows="3" maxlength="1500" placeholder="Explain your current approach, what failed, or where you are stuck…">'+esc(attempt)+'</textarea>'+
    '<details class="eli-context" '+(settingsOpen?'open':'')+'><summary>Privacy & context</summary><label class="option"><input id="aiInclude" type="checkbox" '+(include?'checked':'')+'> Include the selected task’s current code and notes</label><p class="muted">The problem brief, recorded test outcomes and up to three recent live exchanges for this task are sent only with your consent. Saved guidance stays in your browser and optional account backups.</p></details>'+
-   (window.CWE_ACCOUNT?'<label class="option eli-consent"><input id="aiConsent" type="checkbox" '+(consent?'checked':'')+'> Allow ELI to send this problem and my attempt to OpenAI for this session.</label>':'')+
+   (window.CWE_ACCOUNT?'<label class="option eli-consent"><input id="aiConsent" type="checkbox" '+(consent?'checked':'')+'> Allow ELI to send this problem and my attempt to '+esc(connection?.providerName||'OpenAI')+' for this session.</label>':'')+
    '<div class="eli-send-row"><button type="button" class="btn" data-ai="offline" '+(busy?'disabled':'')+'>Offline hint</button><button type="button" class="btn primary" data-ai="send" '+(busy?'disabled':'')+'>'+(busy?'Getting hint…':'Get AI guidance')+'</button></div>'+
    (err?'<p class="eli-error" role="alert">'+esc(err)+'</p>':'')+
    '<div class="mentor-footer"><button class="eli-reconnect" type="button" data-ai="clear" '+(busy?'disabled':'')+'>Clear this task’s guidance</button>'+(window.CWE_ACCOUNT?'<button class="eli-reconnect" type="button" data-ai="retry" '+(busy?'disabled':'')+'>Check AI connection</button>':'')+'</div><p class="muted eli-disclosure">Never include secrets or real personal data. ELI does not run your code, assign grades or give complete solutions.</p></div>'))+'</article>';
   if(busy)root.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=true);
   const thread=$('#eliThread');if(thread)thread.scrollTop=thread.scrollHeight;
  }
- async function check(){if(!window.CWE_ACCOUNT){connection={enabled:false};paint();return;}try{const res=await fetch('/api/ai/status',{credentials:'same-origin',cache:'no-store'});connection=res.ok?await res.json():{enabled:false};}catch{connection={enabled:false};}paint();}
+ async function check(){if(!window.CWE_ACCOUNT){connection={enabled:false};paint();return;}try{const res=await fetch('/api/ai/status',{credentials:'same-origin',cache:'no-store'});const next=res.ok?await res.json():{enabled:false};if(connection?.provider!==next.provider)consent=false;connection=next;}catch{connection={enabled:false};}paint();}
  function enter(key){if(busy){navigate('ai');return;}choose(key);navigate('ai');}
  render=function(next=view){
   if(next==='ai'){view=next;paint();if(connection===null)check();return;}
@@ -112,7 +112,7 @@
   state.eliChat=[...history(),{question,answer:String(answer).slice(0,12000),kind,context:selected,taskMentor:true,intent,at:new Date().toISOString(),incomplete}].slice(-40);
   const [type,id]=selected.split(':');if(type==='repo'){const r=R(P(id));if(kind==='live')r.aiAssisted=true;else r.hints=(r.hints||0)+1;}
   else if(type==='ticket'){const r=record(mission(id));if(kind==='live')r.aiAssisted=true;else r.mentorAssisted=true;}
-  if(kind==='live')state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'task_mentor',context:id||selected,provider:'OpenAI'}].slice(-200);
+  if(kind==='live')state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'task_mentor',context:id||selected,provider:connection?.provider||'openai'}].slice(-200);
   attempt='';intent='next';save();
  }
  root.addEventListener('click',async e=>{
@@ -120,7 +120,7 @@
   if(b.dataset.aiOpen){enter(b.dataset.aiContext);return;}
   if(view!=='ai'||busy)return;const cmd=b.dataset.ai;if(!cmd)return;err='';
   if(cmd==='task'){openTask();return;}
-  if(cmd==='retry'){connection=null;lastLive='';paint();await check();return;}
+  if(cmd==='retry'){connection=null;consent=false;lastLive='';paint();await check();return;}
   if(cmd==='clear'){if(currentHistory().length&&!confirm('Clear guidance for this problem on this browser?'))return;state.eliChat=history().filter(x=>!(x.context===selected&&x.taskMentor));attempt='';intent='start';consent=false;save();paint();return;}
   if(state.mode==='assessment'||!valid(selected))return;
   if(intent==='attempt'&&!attempt.trim()){err='Describe what you have tried first.';paint();$('#aiQuestion')?.focus();return;}
@@ -133,7 +133,7 @@
   if(new TextEncoder().encode(JSON.stringify(c)).length>24000){err='Context is too large. Turn off code and notes sharing.';paint();return;}
   busy=true;const owner=state,version=++generation,key=selected;paint();
   try{
-   const res=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':connection.csrf},body:JSON.stringify({mode:'task_mentor',role:'DK',trainingMode:state.mode,question:q,context:c,consent:true})});
+   const res=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':connection.csrf},body:JSON.stringify({mode:'task_mentor',role:'DK',trainingMode:state.mode,question:q,context:c,consent:true,consentProvider:connection.provider||'openai'})});
    const data=await res.json();if(!res.ok)throw Error(data.error||'AI request failed.');
    if(typeof data.answer!=='string'||!data.answer.trim())throw Error('ELI returned an empty response.');
    if(owner===state&&version===generation&&key===selected){append(q,data.answer,'live',!!data.incomplete);lastLive='ok';}
