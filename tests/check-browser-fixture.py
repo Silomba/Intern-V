@@ -19,6 +19,16 @@ with sync_playwright() as p:
     page.locator('[data-view="ai-tools"]').click();assert page.locator('.ai-hub-card').count()==3
     assert page.locator('[data-view="ai"], [data-view="interview"], [data-view="reviews"]').count()==0
     assert page.locator('#content [data-go="ai"]').count()==1 and page.locator('#content [data-go="interview"]').count()==1
+    page.locator('[data-view="roadmap"]').click()
+    assert page.locator('.learn-week').count()==12
+    assert page.locator('.learn-phase').count()==3
+    assert page.locator('.learn-week[data-learn-week="0"] .learn-reading').is_visible()
+    page.locator('#learnFilter').select_option('completed');assert page.locator('.learn-week').count()==0
+    page.locator('[data-learn-all]').click();assert page.locator('.learn-week').count()==12
+    page.locator('[data-learn-toggle="1"]').click();assert page.locator('#learn-body-1').is_visible()
+    page.locator('[data-learn-toggle="1"]').click();assert not page.locator('#learn-body-1').is_visible()
+    page.locator('[data-learn-jump="0"]').click();assert page.locator('#learn-body-0').is_visible()
+    page.locator('#learn-body-0 [data-open="ENG-101"]').click();assert page.evaluate('view==="workspace"&&state.current==="ENG-101"')
     for v in ['inbox','roadmap','projects','backlog','workspace','sprint','incident','team','skills','library','portfolio','settings','home']:
         page.locator(f'[data-view="{v}"]').click();assert page.locator('h1').count()==1,v
     page.locator('[data-view="projects"]').click();page.locator('[data-work="repo"][data-val="campusflow"]').click();page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests!==null');assert page.evaluate('R(P(state.repo)).tests.some(t=>!t.pass)')
