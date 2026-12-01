@@ -2,7 +2,7 @@
 // A simpler entry point; all original engineering tools remain available.
 (()=>{
  const original=render;
- const names={home:'Home',roadmap:'Learn',workspace:'My assignment',projects:'Projects',repo:'Project workspace',ai:'ELI mentor',skills:'My progress',backlog:'All assignments',inbox:'Messages',sprint:'Sprint planning',incident:'Incident lab',team:'Team & standups',library:'Handbook',portfolio:'Portfolio',settings:'Settings',interview:'Technical interview'};
+ const names={home:'Home',roadmap:'Learn',workspace:'My assignment',projects:'Projects',repo:'Project workspace',ai:'AI Mentor',skills:'My progress',backlog:'All assignments',inbox:'Messages',sprint:'Sprint planning',incident:'Incident lab',team:'Team & standups',library:'Handbook',portfolio:'Portfolio',settings:'Settings',interview:'Technical interview'};
  const more=new Set(['backlog','inbox','sprint','incident','team','library','portfolio','interview']);
  const nav=(label,target,extra='')=>'<button class="btn '+extra+'" data-go="'+target+'">'+label+'</button>';
  function homeScreen(){
@@ -13,7 +13,7 @@
    '<section class="simple-section"><h2>What would you like to do?</h2><div class="simple-grid">'+[
     ['Learn','Follow the 12-week roadmap at your own pace.','roadmap','Open learning path'],
     ['Practice coding','Repair existing projects and run regression tests.','projects','Browse projects'],
-    ['Meet ELI','Your virtual senior engineer. Get guidance on the work you are doing.','ai','Ask ELI'],
+    ['AI Mentor','Choose a workplace problem and receive progressive hints from ELI.','ai','Get guidance'],
     ['View progress','See skills, practice scores and completed work.','skills','View progress']
    ].map(([title,desc,target,label])=>'<article class="card simple-choice"><h3>'+title+'</h3><p>'+desc+'</p>'+nav(label,target)+'</article>').join('')+'</div></section>'+
    '<details class="card simple-details"><summary>Explore the full workplace</summary><p>Use these optional tools when you are ready for more realistic workplace practice.</p><div class="actions">'+[['All assignments','backlog'],['Team messages','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Technical interview','interview'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+

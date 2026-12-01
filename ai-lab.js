@@ -1,91 +1,143 @@
 'use strict';
-// Optional live coaching; no API key in browser, no automatic data transmission.
+// ELI is a task-specific mentor, not a general chatbot. No reference solutions are sent.
 (()=>{
- const modes={mentor:['Mentor conversation','Ask a role-specific question about your engineering work.'],debug:['Debugging coach','Investigate failing checks with hypotheses and focused experiments.'],review:['Code review','Get formative feedback on current code and engineering reasoning.'],qa:['Test design','Find missing boundary, negative and regression cases.'],career:['Learning coach','Plan your next steps using recorded competency evidence.'],incident:['Incident coach','Practice investigation, recovery and prevention.']};
- const oldRender=render;
- let draft={mode:'mentor',role:'DK',context:'none',question:'',include:false,follow:true}, connection=null,busy=false,reply=null,err='',requestVersion=0,returnView='home',consent=false,advanced=false,lastLive='';
- const suggestions={mentor:'What should I investigate next, and why?',debug:'Help me isolate the cause of these failures without giving me the full fix.',review:'Review my current implementation and reasoning. What should I improve?',qa:'Suggest additional tests for the acceptance criteria.',career:'Which three unfinished tasks should I prioritize based on my evidence?',incident:'Help me identify the next safe investigation step.'};
- const currentTests=(r,code,field)=>({fresh:!!r?.tests&&r?.[field]===code,results:r?.tests?.map(t=>({label:t.label,pass:!!t.pass,error:String(t.error||'').slice(0,300)}))||[]});
- function context(){let c={simulation:true,trainingMode:state.mode};const [type,id]=draft.context.split(':');
-  if(type==='repo'){const p=P(id),r=state.repos[p.id];const files=r?.files||p.files;Object.assign(c,{project:p.name,issue:p.issue,brief:p.brief,criteria:p.criteria,logs:p.log,tests:currentTests(r,Object.values(files).join('\n'),'testSource')});if(draft.include){c.files=files;c.notes=r?.notes||'';}}
-  else if(type==='ticket'){const m=mission(id),r=existing(m);Object.assign(c,{ticket:m.id,title:m.title,brief:m.brief,acceptance:m.tasks,tests:currentTests(r,r.code,'testsCode')});if(draft.include){c.code=r.code??m.starter??'';c.notes=r.notes||'';}}
-  else if(type==='progress'){c.tracks=TRACKS.map((name,i)=>({name,assessed:MISSIONS.filter(m=>m.track===i&&reviewOf(m)).length,mean:avg(MISSIONS.filter(m=>m.track===i&&reviewOf(m)).map(m=>reviewOf(m).score))}));c.unfinished=MISSIONS.filter(m=>status(m)!=='Complete').map(m=>({id:m.id,title:m.title,discipline:TRACKS[m.track],status:status(m)}));c.repositories=PROJECTS.map(p=>({name:p.name,reviewPassed:repoDone(p)}));}
-  else if(type==='incident'){const i=state.incident;c.incident={id:'INC-0042',inspected:i.inspected,actions:i.actions,fixed:i.fixed,verified:i.verified,closed:i.closed};if(draft.include)c.incident.report=i.report;}
-  if(draft.follow)c.conversation=history().filter(x=>x.kind==='live'&&x.context===draft.context).slice(-3).map(x=>({question:x.question.slice(0,1000),answer:x.answer.slice(0,2200)}));
+ const previous=render;
+ const prompts={
+ start:'Help me understand this problem and where to begin.',
+ next:'Give me one more hint without revealing the solution.',
+ attempt:'Review my attempted approach and guide my next step.',
+ verify:'How can I verify that my own solution meets the requirements?'
+ };
+ let selected='',attempt='',intent='start',include=false,consent=false,connection=null,busy=false,err='',lastLive='',generation=0,settingsOpen=false;
+ const tasks=()=>[
+  ...MISSIONS.map(m=>['ticket:'+m.id,m.id+' · '+m.title]),
+  ...PROJECTS.map(p=>['repo:'+p.id,p.name+' · '+p.issue]),
+  ['incident','Incident lab · INC-0042']
+ ];
+ const valid=key=>tasks().some(([id])=>id===key);
+ const history=()=>Array.isArray(state.eliChat)?state.eliChat.filter(x=>x&&typeof x.question==='string'&&typeof x.answer==='string'&&['live','local'].includes(x.kind)).slice(-40):[];
+ const currentHistory=()=>history().filter(x=>x.context===selected&&x.taskMentor===true);
+ const stage=()=>Math.min(currentHistory().filter(x=>['start','next'].includes(x.intent)).length+1,3);
+ const tests=(r,code,key)=>({fresh:!!r?.tests&&r[key]===code,results:Array.isArray(r?.tests)?r.tests.map(t=>({label:String(t.label||'Check').slice(0,180),pass:!!t.pass,error:String(t.error||'').slice(0,250)})):[]});
+ function taskContext(){
+  if(!valid(selected))return null;
+  const c={taskKey:selected,simulation:true,trainingMode:state.mode,hintLevel:stage(),intent};
+  const [type,id]=selected.split(':');
+  if(type==='ticket'){
+   const m=MISSIONS.find(x=>x.id===id),r=existing(m);
+   Object.assign(c,{ticket:m.id,title:m.title,brief:m.brief,scenario:m.story,acceptance:m.tasks,deliverable:m.evidence,discipline:TRACKS[m.track],tests:tests(r,r.code,'testsCode')});
+   if(include){if(typeof r.code==='string')c.code=r.code;else if(m.starter)c.code=m.starter;c.notes=String(r.notes||'');}
+  }else if(type==='repo'){
+   const p=PROJECTS.find(x=>x.id===id),r=state.repos[p.id],files=r?.files||p.files;
+   Object.assign(c,{project:p.name,issue:p.issue,brief:p.brief,acceptance:p.criteria,discipline:p.domain,tests:tests(r,Object.keys(p.files).map(k=>files[k]).join('\n'),'testSource')});
+   if(include){c.files=Object.fromEntries(Object.keys(p.files).map(k=>[k,files[k]]));c.notes=String(r?.notes||'');}
+  }else{
+   const i=state.incident;
+   Object.assign(c,{title:'Registration service incident',brief:'Investigate registration service latency and connection-pool saturation in the simulated incident lab. Use the available evidence to choose, verify and document a safe response.',acceptance:['Inspect logs, metrics and recent changes','Choose a justified mitigation','Verify service recovery','Document the root cause and prevention measures'],incident:{id:'INC-0042',inspected:i.inspected,actions:i.actions,fixed:i.fixed,verified:i.verified,closed:i.closed}});
+   if(include)c.incident.report=String(i.report||'');
+  }
+  c.conversation=currentHistory().filter(x=>x.kind==='live').slice(-3).map(x=>({question:x.question.slice(0,900),answer:x.answer.slice(0,1800)}));
   return c;
  }
- function choices(){return [['none','No workplace context'],...PROJECTS.map(p=>['repo:'+p.id,p.name+' repository']),...MISSIONS.map(m=>['ticket:'+m.id,m.id+' · '+m.title]),['progress','Competency evidence'],['incident','Production incident']];}
- function history(){return Array.isArray(state.eliChat)?state.eliChat.filter(x=>x&&typeof x.question==='string'&&typeof x.answer==='string'&&['live','local'].includes(x.kind)).slice(-20):[];}
- const opts=(items,v)=>items.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
- function payload(){return {mode:draft.mode,role:draft.role,trainingMode:state.mode,question:draft.question.trim(),context:context(),consent:true};}
- function localAdvice(){
-  const c=context(), lines=['ELI — LOCAL RULE-BASED GUIDANCE (not a live AI answer)'];
-  if(c.project||c.ticket)lines.push('Current work: '+(c.project||c.ticket+' — '+c.title));
-  if(c.tests?.results?.length){const failed=c.tests.results.filter(t=>!t.pass);lines.push('Recorded checks: '+failed.length+' failing of '+c.tests.results.length+(c.tests.fresh?' (current source).':' (may be stale; rerun them).'));if(failed.length)lines.push('First failing check: '+failed[0].label+(failed[0].error?' — '+failed[0].error:''));}
-  if(draft.mode==='career'){const next=recommend();lines.push('Next recommended task: '+next.id+' — '+next.title+'. Review acceptance criteria and submit verifiable evidence.');}
-  else if(draft.mode==='incident')lines.push('1. Inspect logs, metrics and recent releases.\n2. Separate observations from hypotheses.\n3. Choose a reversible mitigation.\n4. Verify recovery and record prevention actions.');
-  else if(draft.mode==='qa')lines.push('1. Identify each acceptance criterion.\n2. Write one normal, boundary, invalid-input and regression case.\n3. Specify inputs, expected results and evidence.');
-  else if(draft.mode==='review')lines.push('1. Compare changed code with acceptance criteria.\n2. Inspect input validation, error handling and edge cases.\n3. Run tests and document concrete findings, not assumptions.');
-  else if(draft.mode==='mentor'&&!c.project&&!c.ticket)lines.push('Local guidance cannot interpret an arbitrary question. For a workplace problem, identify the expected outcome, what you observed, and what you have already tried. Choose a relevant assignment or project in context settings for more specific guidance.');
-  else lines.push('1. Reproduce the smallest failing case.\n2. Compare expected versus actual behavior.\n3. Form one hypothesis and identify an experiment.\n4. Make a focused change and rerun checks.');
+ function label(){return tasks().find(([key])=>key===selected)?.[1]||''}
+ function choose(key){selected=valid(key)?key:'';attempt='';intent='start';include=false;consent=false;err='';lastLive='';}
+ function openTask(){
+  if(!valid(selected))return;
+  const [type,id]=selected.split(':');
+  if(type==='ticket')openMission(id);
+  else if(type==='repo')openRepo(id);
+  else navigate('incident');
+ }
+ function localHint(c){
+  const n=c.hintLevel, checks=c.acceptance||[],bad=c.tests?.results?.filter(x=>!x.pass)||[];
+  const lines=['Offline task guidance — not generated by AI.'];
+  if(intent==='attempt')lines.push('Offline guidance cannot assess your written reasoning or code. Compare your attempt against the criteria and explain the evidence for your decision.');
+  if(intent==='verify'){
+   lines.push('Verification: for each acceptance criterion, record one expected outcome, one normal case and one boundary or failure case. Run the available checks and document the result.');
+   if(checks.length)lines.push('Start by verifying: '+checks[0]+'.');
+  }else if(n===1){
+   lines.push('Understand the problem first: '+String(c.brief||'').slice(0,800));
+   lines.push('Start by turning this requirement into an observable outcome: '+(checks[0]||'Identify expected behavior')+'. What evidence would tell you it is satisfied?');
+  }else if(n===2){
+   if(bad.length&&c.tests.fresh)lines.push('Investigate the recorded failing check "'+bad[0].label+'". Compare its expected and observed behavior, then identify the relevant condition or component. Do not change unrelated code.');
+   else if(c.incident)lines.push('Inspect the evidence you have not yet opened. Write a hypothesis that explains the observations and identify a safe way to test it.');
+   else lines.push('Break down the next requirement: '+(checks[1]||checks[0]||'the expected behavior')+'. List the inputs, constraints and failure cases before choosing your approach.');
+  }else{
+   lines.push('Make one small, justified change or write one concrete design decision. Check the remaining requirement: '+(checks[2]||checks[0]||'the expected outcome')+'. Explain what could still go wrong and how you will verify it.');
+  }
+  lines.push('Return to the task, try your next step, and record what happened.');
   return lines.join('\n\n');
  }
  function paint(){
   if(view!=='ai')return;
-  updateChrome();$('#crumb').textContent='ELI mentor';
-  const disabled=state.mode==='assessment', configured=!!connection?.enabled, messages=history();
-  const status=disabled?'Mentoring disabled in assessment mode':busy?'ELI is responding…':lastLive==='failed'?'Live request unsuccessful':lastLive==='ok'?'Live AI responded successfully':connection===null?'Checking connection…':configured?'Live AI configured · not yet verified':connection?.reason==='session'?'Sign in again':'Local guidance only';
-  const ctxLabel=choices().find(x=>x[0]===draft.context)?.[1]||'General engineering';
-  root.innerHTML=page('ELI','Your virtual senior software engineer. Ask a question about computer science or your internship work.','MENTOR',btn(returnView==='home'?'Back to home':'Back to your work',returnView))+
-   '<article class="card eli-chat"><div class="eli-chat-head"><div class="eli-avatar" aria-hidden="true">E</div><div class="eli-identity"><h2>ELI</h2><p>'+esc(status)+'</p></div><button class="btn" type="button" data-ai="clear" '+(busy?'disabled':'')+'>Clear chat</button></div>'+
-   (disabled?'<div class="callout">Live AI and local coaching are disabled in independent assessment mode. This is a practice restriction, not secure proctoring.</div>':
-   '<div class="eli-thread" id="eliThread" aria-live="polite" aria-label="Mentor conversation">'+
-   (!messages.length?'<div class="eli-bubble eli-assistant"><strong>ELI</strong><p>What are you working on? Ask a question or describe a problem you want to understand.</p><div class="eli-prompts">'+[['Explain a concept','mentor','Explain the concept I am struggling with.'],['Help me debug','debug',suggestions.debug],['Review my approach','review',suggestions.review],['What should I learn next?','career',suggestions.career]].map(([label,mode,q])=>'<button type="button" class="btn" data-eli-prompt="'+mode+'" data-question="'+esc(q)+'">'+label+'</button>').join('')+'</div></div>':messages.map(m=>'<div class="eli-bubble eli-you"><strong>You</strong><p>'+esc(m.question)+'</p></div><div class="eli-bubble eli-assistant"><strong>ELI <small>· '+(m.kind==='live'?'Live AI':'Local rules (not AI)')+'</small></strong><p class="eli-answer">'+esc(m.answer)+'</p>'+(m.incomplete?'<p class="muted">Response incomplete.</p>':'')+'</div>').join(''))+
-   (busy?'<div class="eli-bubble eli-assistant" role="status">Generating a response…</div>':'')+'</div>'+
-   '<div class="eli-composer"><p class="eli-context-label">Context: '+esc(ctxLabel)+'</p>'+
-   '<details class="eli-context" '+(advanced?'open':'')+'><summary>Context & privacy</summary><label for="eliMode">Type of help</label><select id="eliMode">'+opts(Object.entries(modes).map(([k,v])=>[k,v[0]]),draft.mode)+'</select><label for="aiContext">Workplace context</label><select id="aiContext">'+opts(choices(),draft.context)+'</select><label class="option"><input type="checkbox" id="aiInclude" '+(draft.include?'checked':'')+'> Include source code and written notes</label><label class="option"><input type="checkbox" id="aiFollow" '+(draft.follow?'checked':'')+'> Include up to three recent live exchanges from this context for follow-up questions</label><p class="muted">Conversation history is saved in this browser and included in optional account backups. Clear chat removes the local conversation; existing backups are not changed.</p></details>'+
-   (window.CWE_ACCOUNT?'<label class="option eli-consent"><input id="aiConsent" type="checkbox" '+(consent?'checked':'')+'> Allow ELI to send my questions and selected context to OpenAI for this chat session.</label>':'')+
-   '<label class="sr-only" for="aiQuestion">Your message</label><textarea id="aiQuestion" rows="3" maxlength="2000" placeholder="Ask ELI about your work…">'+esc(draft.question)+'</textarea><div class="eli-send-row"><button class="btn" type="button" data-ai="offline" '+(busy?'disabled':'')+'>Local guidance</button><button class="btn primary" type="button" data-ai="send" '+(busy?'disabled':'')+'>'+(busy?'Sending…':'Send message')+'</button></div>'+
+  updateChrome();$('#crumb').textContent='AI Mentor';
+  const disabled=state.mode==='assessment',c=taskContext(),messages=currentHistory();
+  const status=disabled?'Disabled in assessment mode':busy?'ELI is preparing your hint…':lastLive==='failed'?'Live AI unavailable':lastLive==='ok'?'Live AI responded':connection===null?'Checking AI connection…':connection.enabled?'Live AI configured':'Offline guidance available';
+  const head=page('AI Mentor','Choose a problem. ELI will guide your approach without doing the work for you.','ENGINEERING GUIDANCE');
+  const picker='<label for="aiContext">Choose a problem</label><select id="aiContext" '+(busy?'disabled':'')+'><option value="">Select an assignment, project or incident</option>'+tasks().map(([k,l])=>'<option value="'+esc(k)+'" '+(k===selected?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
+  root.innerHTML=head+'<article class="card eli-chat task-mentor"><div class="eli-chat-head"><div class="eli-avatar" aria-hidden="true">E</div><div class="eli-identity"><h2>ELI</h2><p>'+esc(status)+'</p></div></div>'+
+   (disabled?'<div class="callout">AI Mentor is not available in independent assessment mode.</div>':
+   '<div class="mentor-selection">'+picker+
+   (!c?'<p class="muted">Select the work you need help with. You can also open AI Mentor directly from any assignment, project or incident.</p>':'<div class="mentor-task"><strong>'+esc(label())+'</strong><p>'+esc(c.brief)+'</p><button class="btn" type="button" data-ai="task" '+(busy?'disabled':'')+'>Open selected task</button></div>')+'</div>'+
+   (!c?'': '<div class="mentor-hint-head"><strong>Guidance for this problem</strong><span class="muted">Hint depth '+stage()+' of 3</span></div><div class="eli-thread" id="eliThread" aria-live="polite">'+
+   (!messages.length?'<div class="eli-bubble eli-assistant"><strong>ELI</strong><p>Start with the problem requirements. Choose the kind of guidance you need, then try the suggested step yourself.</p></div>':messages.map(m=>'<div class="eli-bubble eli-you"><strong>You</strong><p>'+esc(m.question)+'</p></div><div class="eli-bubble eli-assistant"><strong>ELI <small>· '+(m.kind==='live'?'Live AI':'Offline rules (not AI)')+'</small></strong><p class="eli-answer">'+esc(m.answer)+'</p>'+(m.incomplete?'<p class="muted">Response incomplete.</p>':'')+'</div>').join(''))+
+   (busy?'<div class="eli-bubble eli-assistant" role="status">Preparing guidance…</div>':'')+'</div><div class="eli-composer"><label for="mentorIntent">What help do you need?</label><select id="mentorIntent">'+[['start','How do I start?'],['next','Give me the next hint'],['attempt','Check my approach'],['verify','How do I test my solution?']].map(([k,l])=>'<option value="'+k+'" '+(intent===k?'selected':'')+'>'+l+'</option>').join('')+'</select>'+
+   '<label for="aiQuestion">What have you tried? '+(intent==='attempt'?'(required)':'(optional)')+'</label><textarea id="aiQuestion" rows="3" maxlength="1500" placeholder="Explain your current approach, what failed, or where you are stuck…">'+esc(attempt)+'</textarea>'+
+   '<details class="eli-context" '+(settingsOpen?'open':'')+'><summary>Privacy & context</summary><label class="option"><input id="aiInclude" type="checkbox" '+(include?'checked':'')+'> Include the selected task’s current code and notes</label><p class="muted">The problem brief, recorded test outcomes and up to three recent live exchanges for this task are sent only with your consent. Saved guidance stays in your browser and optional account backups.</p></details>'+
+   (window.CWE_ACCOUNT?'<label class="option eli-consent"><input id="aiConsent" type="checkbox" '+(consent?'checked':'')+'> Allow ELI to send this problem and my attempt to OpenAI for this session.</label>':'')+
+   '<div class="eli-send-row"><button type="button" class="btn" data-ai="offline" '+(busy?'disabled':'')+'>Offline hint</button><button type="button" class="btn primary" data-ai="send" '+(busy?'disabled':'')+'>'+(busy?'Getting hint…':'Get AI guidance')+'</button></div>'+
    (err?'<p class="eli-error" role="alert">'+esc(err)+'</p>':'')+
-   (window.CWE_ACCOUNT?'<button class="eli-reconnect" type="button" data-ai="retry" '+(busy?'disabled':'')+'>Check AI connection</button>':'')+
-   '<p class="muted eli-disclosure">Do not include passwords, API keys or real personal records. ELI gives formative guidance, not verified grades.</p></div>')+'</article>';
+   '<div class="mentor-footer"><button class="eli-reconnect" type="button" data-ai="clear" '+(busy?'disabled':'')+'>Clear this task’s guidance</button>'+(window.CWE_ACCOUNT?'<button class="eli-reconnect" type="button" data-ai="retry" '+(busy?'disabled':'')+'>Check AI connection</button>':'')+'</div><p class="muted eli-disclosure">Never include secrets or real personal data. ELI does not run your code, assign grades or give complete solutions.</p></div>'))+'</article>';
   if(busy)root.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=true);
   const thread=$('#eliThread');if(thread)thread.scrollTop=thread.scrollHeight;
  }
- async function check(){if(!window.CWE_ACCOUNT){connection={enabled:false};paint();return;}try{const res=await fetch('/api/ai/status',{credentials:'same-origin',cache:'no-store'});if(!res.ok){connection={enabled:false,reason:res.status===403?'session':'unavailable'};}else{const data=await res.json();connection={...data,reason:data.enabled?'ready':'not-configured'};}}catch{connection={enabled:false,reason:'unavailable'};}paint();}
- function open(mode,ctx){if(busy){navigate('ai');return;}returnView=view==='ai'?'home':view;draft={...draft,mode,role:mode==='qa'?'NM':'DK',context:ctx,question:'',include:false,follow:true};consent=false;err='';navigate('ai');}
- render=function(next=view){if(next==='ai'){view=next;paint();if(connection===null&&window.CWE_ACCOUNT)check();return;}oldRender(next);const links={repo:['debug','repo:'+state.repo],workspace:['mentor','ticket:'+state.current],skills:['career','progress'],incident:['incident','incident'],sprint:['career','progress'],team:['mentor','repo:'+state.repo],roadmap:['career','progress']};if(links[view]){const [m,c]=links[view];root.insertAdjacentHTML('afterbegin','<div class="ai-shortcut"><div><strong>ELI · Engineering mentor</strong><span>'+ (state.mode==='assessment'?'Disabled in assessment mode':'Ask about your current task')+'</span></div><button class="btn" data-ai-open="'+m+'" data-ai-context="'+esc(c)+'">Ask ELI</button></div>');}};
- function setMode(mode){draft.mode=mode;draft.role=mode==='qa'?'NM':'DK';if(mode==='career')draft.context='progress';if(mode==='incident')draft.context='incident';if((mode==='debug'||mode==='review'||mode==='qa')&&draft.context==='none')draft.context='repo:'+state.repo;consent=false;err='';}
- root.addEventListener('toggle',e=>{if(e.target.matches?.('.eli-context'))advanced=e.target.open;},true);
- root.addEventListener('input',e=>{if(view==='ai'&&e.target.id==='aiQuestion'&&!busy)draft.question=e.target.value;});
- root.addEventListener('change',e=>{if(view!=='ai'||busy)return;const el=e.target;if(el.id==='aiConsent'){consent=el.checked;return;}if(el.id==='eliMode')setMode(el.value);else if(el.id==='aiContext')draft.context=el.value;else if(el.id==='aiInclude')draft.include=el.checked;else if(el.id==='aiFollow')draft.follow=el.checked;else return;consent=false;advanced=true;paint();});
- root.addEventListener('keydown',e=>{if(view==='ai'&&e.target.id==='aiQuestion'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();root.querySelector('[data-ai=send]')?.click();}});
- function logUse(sent){const id=sent.context.project?PROJECTS.find(p=>p.name===sent.context.project)?.id:sent.context.ticket;const entry={at:new Date().toISOString(),mode:sent.mode,context:id|| (sent.context.incident?'incident':sent.context.tracks?'progress':'none'),provider:'OpenAI'};state.aiUsage=[...(state.aiUsage||[]),entry].slice(-200);if(sent.context.project&&id)R(P(id)).aiAssisted=true;if(sent.context.ticket&&id)record(mission(id)).aiAssisted=true;save();}
- function append(sent,answer,kind,incomplete=false){state.eliChat=[...history(),{question:sent.question,answer:String(answer).slice(0,12000),kind,context:draft.context,at:new Date().toISOString(),incomplete}].slice(-20);draft.question='';save();}
+ async function check(){if(!window.CWE_ACCOUNT){connection={enabled:false};paint();return;}try{const res=await fetch('/api/ai/status',{credentials:'same-origin',cache:'no-store'});connection=res.ok?await res.json():{enabled:false};}catch{connection={enabled:false};}paint();}
+ function enter(key){if(busy){navigate('ai');return;}choose(key);navigate('ai');}
+ render=function(next=view){
+  if(next==='ai'){view=next;paint();if(connection===null)check();return;}
+  previous(next);
+  const key=view==='workspace'?'ticket:'+state.current:view==='repo'?'repo:'+state.repo:view==='incident'?'incident':'';
+  if(valid(key))root.insertAdjacentHTML('afterbegin','<div class="ai-shortcut"><div><strong>AI Mentor · ELI</strong><span>'+(state.mode==='assessment'?'Unavailable in assessment mode':'Get a hint for this problem')+'</span></div><button class="btn" data-ai-open="mentor" data-ai-context="'+esc(key)+'">Get a hint</button></div>');
+ };
+ root.addEventListener('toggle',e=>{if(e.target.matches?.('.eli-context'))settingsOpen=e.target.open;},true);
+ root.addEventListener('input',e=>{if(view==='ai'&&e.target.id==='aiQuestion'&&!busy)attempt=e.target.value;});
+ root.addEventListener('change',e=>{
+  if(view!=='ai'||busy)return;const el=e.target;
+  if(el.id==='aiContext'){choose(el.value);paint();}
+  else if(el.id==='mentorIntent'){intent=el.value;paint();}
+  else if(el.id==='aiInclude'){include=el.checked;consent=false;settingsOpen=true;paint();}
+  else if(el.id==='aiConsent')consent=el.checked;
+ });
+ function append(question,answer,kind,incomplete=false){
+  state.eliChat=[...history(),{question,answer:String(answer).slice(0,12000),kind,context:selected,taskMentor:true,intent,at:new Date().toISOString(),incomplete}].slice(-40);
+  const [type,id]=selected.split(':');if(type==='repo'){const r=R(P(id));if(kind==='live')r.aiAssisted=true;else r.hints=(r.hints||0)+1;}
+  else if(type==='ticket'){const r=record(mission(id));if(kind==='live')r.aiAssisted=true;else r.mentorAssisted=true;}
+  if(kind==='live')state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'task_mentor',context:id||selected,provider:'OpenAI'}].slice(-200);
+  attempt='';intent='next';save();
+ }
  root.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.aiOpen){open(b.dataset.aiOpen,b.dataset.aiContext);return;}
-  if(view!=='ai'||busy)return;
-  if(b.dataset.eliPrompt){setMode(b.dataset.eliPrompt);draft.question=b.dataset.question;paint();$('#aiQuestion')?.focus();return;}
-  const cmd=b.dataset.ai;if(!cmd)return;err='';
+  if(b.dataset.aiOpen){enter(b.dataset.aiContext);return;}
+  if(view!=='ai'||busy)return;const cmd=b.dataset.ai;if(!cmd)return;err='';
+  if(cmd==='task'){openTask();return;}
   if(cmd==='retry'){connection=null;lastLive='';paint();await check();return;}
-  if(cmd==='clear'){if(history().length&&!confirm('Clear this conversation from this browser?'))return;state.eliChat=[];draft.question='';consent=false;lastLive='';save();paint();return;}
-  if(state.mode==='assessment')return;
-  if(!draft.question.trim()){err='Enter a message first.';paint();$('#aiQuestion')?.focus();return;}
-  if(cmd==='offline'){append({question:draft.question.trim()},localAdvice(),'local');paint();return;}
+  if(cmd==='clear'){if(currentHistory().length&&!confirm('Clear guidance for this problem on this browser?'))return;state.eliChat=history().filter(x=>!(x.context===selected&&x.taskMentor));attempt='';intent='start';consent=false;save();paint();return;}
+  if(state.mode==='assessment'||!valid(selected))return;
+  if(intent==='attempt'&&!attempt.trim()){err='Describe what you have tried first.';paint();$('#aiQuestion')?.focus();return;}
+  const c=taskContext(),q=prompts[intent]+(attempt.trim()?'\n\nMy attempt: '+attempt.trim():'');
+  if(cmd==='offline'){append(q,localHint(c),'local');paint();return;}
   if(cmd!=='send')return;
-  if(!connection?.enabled){err='Live AI is unavailable. You can check the connection or choose local guidance.';paint();return;}
-  if(!consent){err='Allow ELI to send the selected context before sending your message.';paint();$('#aiConsent')?.focus();return;}
-  const sent=payload();while(new TextEncoder().encode(JSON.stringify(sent.context)).length>24000&&sent.context.conversation?.length)sent.context.conversation.shift();
-  if(new TextEncoder().encode(JSON.stringify(sent.context)).length>24000){err='Selected context is too large. Disable source code and notes or choose a smaller task.';paint();return;}
-  busy=true;const owner=state,version=++requestVersion;paint();
+  if(!connection?.enabled){err='Live AI is unavailable. Retry the connection or request an offline hint.';paint();return;}
+  if(!consent){err='Allow sharing this selected problem before requesting live AI guidance.';paint();$('#aiConsent')?.focus();return;}
+  while(new TextEncoder().encode(JSON.stringify(c)).length>24000&&c.conversation.length)c.conversation.shift();
+  if(new TextEncoder().encode(JSON.stringify(c)).length>24000){err='Context is too large. Turn off code and notes sharing.';paint();return;}
+  busy=true;const owner=state,version=++generation,key=selected;paint();
   try{
-   const res=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':connection.csrf},body:JSON.stringify(sent)});
-   const data=await res.json();if(!res.ok)throw Error(data.error||'Live AI request failed.');
+   const res=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':connection.csrf},body:JSON.stringify({mode:'task_mentor',role:'DK',trainingMode:state.mode,question:q,context:c,consent:true})});
+   const data=await res.json();if(!res.ok)throw Error(data.error||'AI request failed.');
    if(typeof data.answer!=='string'||!data.answer.trim())throw Error('ELI returned an empty response.');
-   if(owner===state&&version===requestVersion){logUse(sent);append(sent,data.answer,'live',!!data.incomplete);lastLive='ok';}
-  }catch(ex){if(owner===state&&version===requestVersion){lastLive='failed';err=String(ex.message||'Live AI unavailable.')+' Your message is still here. Retry or choose local guidance.';}}
+   if(owner===state&&version===generation&&key===selected){append(q,data.answer,'live',!!data.incomplete);lastLive='ok';}
+  }catch(ex){if(owner===state&&key===selected){lastLive='failed';err=String(ex.message||'Live AI unavailable.')+' Your attempt is still here. Retry or use an offline hint.';}}
   finally{busy=false;paint();}
  });
- document.addEventListener('click',e=>{if(e.target.closest('#resetAll')&&!state.onboardingComplete){consent=false;draft.question='';err='';lastLive='';requestVersion++;}});
 })();
