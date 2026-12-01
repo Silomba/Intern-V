@@ -59,6 +59,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request('/api/reviews','POST',body=payload,cookie=a,csrf=ac)[0]==409
     assert len(json.loads(request('/api/reviews',cookie=a)[2])['items'])==1
     assert json.loads(request('/api/reviews',cookie=b)[2])['items']==[]
+    eli_payload={**payload,'title':'ELI review test','trainingMode':'workplace','liveConsent':False,'criteria':['Check boundary inputs']}
+    assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf='wrong')[0]==403
+    assert request('/api/mentor/review','POST',body={**eli_payload,'trainingMode':'assessment'},cookie=a,csrf=ac)[0]==403
+    assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf=ac)[0]==201
+    items=json.loads(request('/api/reviews',cookie=a)[2])['items']
+    assert items[0]['feedback'][0]['mentor']=='ELI' and items[0]['feedback'][0]['source']=='local'
+    assert 'not a live AI review' in items[0]['feedback'][0]['text']
+    assert json.loads(request('/api/reviews',cookie=b)[2])['items']==[]
     assert 'unsafe-eval' not in request('/workplace',cookie=a)[1]['Content-Security-Policy']
     assert "connect-src 'none'" in request('/runner.js')[1]['Content-Security-Policy']
     snapshot={'name':'Alice','records':{},'repos':{},'events':[]}
@@ -82,9 +90,9 @@ with tempfile.TemporaryDirectory() as tmp:
     admin_cookie='cwe_session=admin-test'
     assert request('/portal',cookie=admin_cookie)[0]==200
     assert request('/api/reviews',cookie=admin_cookie)[0]==403
-    rid=json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['id']
+    rid=next(x['id'] for x in json.loads(request('/api/reviews',cookie=a)[2])['items'] if x['title']=='Test evidence')
     assert request('/review','POST',form={'csrf':'admin-csrf','id':rid,'feedback':'Check edge cases.'},cookie=admin_cookie)[0]==303
-    assert json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]['text']=='Check edge cases.'
+    assert next(x for x in json.loads(request('/api/reviews',cookie=a)[2])['items'] if x['id']==rid)['feedback'][0]['text']=='Check edge cases.'
     assert request('/download?id='+str(rid),cookie=b)[0]==403
     assert request('/account-state','POST',form={'target':'bob','action':'suspend','csrf':bc},cookie=b)[0]==403
     assert request('/account-state','POST',form={'target':'bob','action':'suspend','csrf':'admin-csrf'},cookie=admin_cookie)[0]==303

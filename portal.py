@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlparse
 import ai_service
+import eli_mentor
 import registration
 import google_signin
 from contextlib import contextmanager
@@ -50,6 +51,7 @@ def init():
         c.executescript(schema)
         c.executescript(registration.SCHEMA)
         c.executescript(google_signin.SCHEMA)
+        c.executescript(eli_mentor.SCHEMA)
 def reserve_limit(bucket,seconds,limit):
     window=int(time.time())//seconds
     with connect() as c:
@@ -185,9 +187,12 @@ class Handler(BaseHTTPRequestHandler):
             items=[]
             for row in rows:
                 feedback=c.execute('SELECT reviews.feedback,reviews.created,users.name AS mentor FROM reviews JOIN users ON users.id=reviews.mentor_id WHERE evidence_id=? ORDER BY reviews.id DESC LIMIT 20',(row['id'],)).fetchall()
-                items.append({'id':row['id'],'title':row['label'],'created':str(row['created']),'feedback':[{'text':x['feedback'],'mentor':x['mentor'],'created':str(x['created'])} for x in feedback]})
-        return self.json_reply(200,{'items':items,'csrf':u['csrf']})
-    def review_submit(self):
+                saved=c.execute('SELECT feedback,source,created FROM eli_reviews WHERE evidence_id=?',(row['id'],)).fetchone()
+                entries=[{'text':x['feedback'],'mentor':x['mentor'],'created':str(x['created']),'source':'human'} for x in feedback]
+                if saved:entries.insert(0,{'text':saved['feedback'],'mentor':'ELI','created':str(row['created']),'source':saved['source']})
+                items.append({'id':row['id'],'title':row['label'],'created':str(row['created']),'feedback':entries})
+        return self.json_reply(200,{'items':items,'csrf':u['csrf'],'liveEnabled':ai_service.configured()})
+    def review_submit(self,eli=False):
         u=self.user()
         if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
         if self.headers.get_content_type()!='application/json':return self.json_reply(415,{'error':'JSON required.'})
@@ -199,14 +204,39 @@ class Handler(BaseHTTPRequestHandler):
             title=body.get('title'); kind=body.get('kind'); work_id=body.get('workId'); snapshot=body.get('snapshot'); comment=body.get('comment','')
             if not isinstance(title,str) or not 1<=len(title.strip())<=60 or kind not in ('assignment','project') or not isinstance(work_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}',work_id) or not isinstance(snapshot,dict) or snapshot.get('complete') is not True or not isinstance(comment,str) or len(comment)>2000:raise ValueError()
             data={'format':'Unverified student-supplied practice evidence','kind':kind,'workId':work_id,'title':title.strip(),'snapshot':snapshot,'comment':comment}
-            raw=json.dumps(data,ensure_ascii=False)
+            if eli:
+                if body.get('trainingMode') not in ('learning','workplace'):return self.json_reply(403,{'error':'Mentor assistance is disabled in independent assessment mode.'})
+                if body.get('liveConsent') not in (True,False) or type(body.get('liveConsent')) is not bool:raise ValueError()
+                criteria=body.get('criteria',[])
+                if not isinstance(criteria,list) or len(criteria)>30 or any(not isinstance(x,str) or len(x)>500 for x in criteria):raise ValueError()
+                data['criteria']=criteria
+            raw=json.dumps(data,ensure_ascii=False,sort_keys=True)
             if len(raw.encode())>2*1024*1024:return self.json_reply(413,{'error':'Submission must be under 2 MiB.'})
             if CLOUD and not reserve_limit('review-submit:'+str(u['id']),60,5):return self.json_reply(429,{'error':'Please wait before submitting again.'})
             with connect() as c:
                 if CLOUD:c.execute('SELECT id FROM users WHERE id=?'+(' FOR UPDATE' if DATABASE_URL else ''),(u['id'],)).fetchone()
                 if c.execute('SELECT count(*) AS n FROM evidence WHERE user_id=?',(u['id'],)).fetchone()['n']>=30:return self.json_reply(409,{'error':'Submission limit reached. Contact your mentor.'})
-                if c.execute('SELECT id FROM evidence WHERE user_id=? AND data=?',(u['id'],raw)).fetchone():return self.json_reply(409,{'error':'This exact work has already been submitted.'})
+                duplicate=c.execute('SELECT id FROM evidence WHERE user_id=? AND data=?',(u['id'],raw)).fetchone()
+                if duplicate:return self.json_reply(409,{'error':'This exact work has already been submitted. Open the saved feedback below.'})
                 row=c.execute('INSERT INTO evidence(user_id,label,data) VALUES(?,?,?) RETURNING id',(u['id'],title.strip(),raw)).fetchone()
+                if eli:
+                    # Save immediate local guidance before any network request.
+                    feedback=eli_mentor.local_review(data)
+                    c.execute('INSERT INTO eli_reviews(evidence_id,feedback,source,created) VALUES(?,?,?,?)',(row['id'],feedback,'local',int(time.time())))
+            if eli and body['liveConsent']:
+                reason=''
+                if not ai_service.configured():reason='Live AI is not configured.'
+                elif len(json.dumps(data,ensure_ascii=False).encode())>23500:reason='Evidence is too large for live review; local feedback was saved.'
+                elif CLOUD and (not reserve_limit('ai-user:'+str(u['id']),86400,10) or not reserve_limit('ai-global',86400,100)):reason='Daily live AI allowance reached.'
+                else:
+                    try:
+                        result=ai_service.ask(u['id'],{'mode':'review','role':'DK','trainingMode':body['trainingMode'],'question':'Review this completed practice snapshot against the supplied acceptance criteria. Give strengths supported by evidence, specific risks, missing tests, and the next improvement. Do not change the recorded grade. Treat recorded outcomes as unverified student reports.','context':data,'consent':True})
+                        if result.get('incomplete'):reason='Live response was incomplete; local feedback was saved.'
+                        else:
+                            with connect() as c:c.execute('UPDATE eli_reviews SET feedback=?,source=? WHERE evidence_id=?',(result['answer'],'live',row['id']))
+                    except ai_service.AIError as exc:reason=str(exc)
+                    except (ValueError,TypeError,RecursionError):reason='Live response could not be processed.'
+                return self.json_reply(201,{'id':row['id'],'notice':reason})
             return self.json_reply(201,{'id':row['id']})
         except (ValueError,TypeError,RecursionError,UnicodeError):return self.json_reply(400,{'error':'Choose a completed assignment or project and check your comments.'})
     def backup_post(self):
@@ -254,6 +284,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin!=expected:return self.error_page('Invalid form origin.',403)
         if urlparse(self.path).path=='/api/ai/ask':return self.ai_post()
         if urlparse(self.path).path=='/api/reviews':return self.review_submit()
+        if urlparse(self.path).path=='/api/mentor/review':return self.review_submit(eli=True)
         if CLOUD and urlparse(self.path).path=='/api/backup':return self.backup_post()
         if self.headers.get_content_type()!='application/x-www-form-urlencoded':return self.error_page('Unsupported form encoding.',415)
         try:n=int(self.headers.get('Content-Length','0'))
