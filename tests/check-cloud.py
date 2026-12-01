@@ -32,6 +32,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request('/portal.py')[0]==404
     assert request('/workplace')[0]==303
     assert request('/portal')[0]==200
+    login_page=request('/login')[2]
+    register_page=request('/register')[2]
+    assert b'action="/login"' in login_page and b'action="/register"' not in login_page
+    assert b'href="/register"' in login_page
+    assert b'action="/register"' in register_page and b'action="/login"' not in register_page
+    assert b'href="/login"' in register_page
+    assert b'autocomplete="current-password"' in login_page
+    assert b'autocomplete="new-password"' in register_page
+    assert request('/login','POST',form={'username':'nonexistent','password':'WrongPassword123'})[0]==403
     assert b'portal-brand' in request('/portal')[2]
     assert b'CodeWithEli / Review portal' not in request('/portal')[2]
     assert request('/portal')[1]['Referrer-Policy']=='same-origin'
@@ -51,6 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
     a,ac=login('alice');b,bc=login('bob')
     assert request('/workplace',cookie=a)[0]==200
     assert request('/portal',cookie=a)[1]['Location']=='/workplace'
+    assert request('/register',cookie=a)[1]['Location']=='/workplace'
     assert request('/api/reviews')[0]==403
     payload={'kind':'assignment','workId':'ENG-101','title':'Test evidence','snapshot':{'complete':True,'notes':'Synthetic review'},'comment':'Please review'}
     assert request('/api/reviews','POST',body=payload,cookie=a,csrf='wrong')[0]==403

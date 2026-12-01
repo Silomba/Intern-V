@@ -68,12 +68,13 @@ def csrf(u):return f'<input type="hidden" name="csrf" value="{E(u["csrf"])}">'
 def form(path,fields,u=None,button='Submit'):
     return f'<form method="post" action="{path}">{csrf(u) if u else ""}{fields}<div class="actions"><button class="btn primary" type="submit">{button}</button></div></form>'
 def field(name,label,kind='text',maxlength=60):return f'<label for="{name}">{label}</label><input class="field" id="{name}" name="{name}" type="{kind}" maxlength="{maxlength}" required style="width:100%">'
-def layout(title,body,u=None):
+def layout(title,body,u=None,auth=False):
     if u:
         initials=''.join(word[0].upper() for word in u['name'].split()[:2]) or 'IV'
         top=f'<details class="account-menu"><summary aria-label="Account options"><span class="avatar">{E(initials)}</span><span class="profile"><strong>{E(u["name"])}</strong><small>{E(u["role"].title())}</small></span><span class="header-chevron" aria-hidden="true"></span></summary><div class="account-popover"><strong>{E(u["name"])}</strong><p class="muted">{E(u["role"].title())} account</p>'+form('/logout','',u,'Sign out')+'</div></details>'
     else:top='<span class="header-beta">'+('Training beta' if CLOUD else 'Local pilot')+'</span>'
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/easy-workplace.css"><script defer src="/portal.js"></script></head><body class="account-page"><header class="topbar portal-header"><a href="/portal" class="portal-brand"><span class="brandmark" aria-hidden="true">&lt;/&gt;</span><span class="portal-brand-text"><strong>Intern-V</strong><small>CodeWithEli</small></span></a><div class="topright">{top}</div></header><main class="content" style="max-width:1060px"><div class="pagehead"><div><div class="eyebrow">ACCOUNT & HUMAN REVIEW</div><h1>{E(title)}</h1></div></div>{body}<footer>Training portal · Synthetic training evidence · No accredited credential</footer></main></body></html>'''
+    heading='' if auth else f'<div class="pagehead"><div><div class="eyebrow">ACCOUNT &amp; REVIEW</div><h1>{E(title)}</h1></div></div>'
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/easy-workplace.css"><script defer src="/portal.js"></script></head><body class="account-page"><header class="topbar portal-header"><a href="/portal" class="portal-brand"><span class="brandmark" aria-hidden="true">&lt;/&gt;</span><span class="portal-brand-text"><strong>Intern-V</strong><small>CodeWithEli</small></span></a><div class="topright">{top}</div></header><main class="content" style="max-width:1060px">{heading}{body}<footer>Training portal · Synthetic training evidence · No accredited credential</footer></main></body></html>'''
 class Handler(BaseHTTPRequestHandler):
     def reply(self,status,body,content='text/html; charset=utf-8',headers=None):
         b=body.encode() if isinstance(body,str) else body;self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer' if urlparse(self.path).path==google_signin.CALLBACK else 'same-origin');self.send_header('X-Frame-Options','DENY');policy="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -101,10 +102,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed_host():return self.error_page('Use the local loopback address.',403)
         path=urlparse(self.path).path;u=self.user()
         if CLOUD and path in ('/auth/google/start',google_signin.CALLBACK):return self.google_auth(path,u)
-        if path in ('/','/portal'):
+        if path in ('/','/portal','/login','/register','/verify-email','/resend-email'):
             if not u:
-                signin=form('/login',field('username','Username',maxlength=32)+field('password','Password','password',128),button='Sign in');register=form('/register',field('username','Username',maxlength=32)+field('name','Full name')+(field('email','Email address','email',254) if CLOUD else '')+field('password','Password (12+ characters)','password',128)+(registration.HONEYPOT if CLOUD else ''),button='Create student account').replace('id="username"','id="register_username"').replace('for="username"','for="register_username"').replace('id="password"','id="register_password"').replace('for="password"','for="register_password"');return self.reply(200,layout('Engineering workplace accounts',f'<div class="hero" style="margin-bottom:20px"><div><div class="eyebrow">VIRTUAL SOFTWARE ENGINEERING INTERNSHIP</div><h1>Start your virtual software engineering internship.</h1><p>Learn through practical assignments, repair existing projects and track your skills at your own pace. No invitation required. This is training, not employment.</p></div><div class="hero-graphic"><div class="line"><span>Engineering rotations</span><span>12 weeks</span></div><div class="line"><span>Projects</span><span>5 runnable services</span></div></div></div><div class="grid2"><article class="card"><h2>Sign in</h2>{signin}{self.google_button() if CLOUD else ""}</article><article class="card"><h2>New student? Create an account</h2>{register}</article></div>{self.email_controls() if CLOUD else ""}<div class="note">Mentor accounts are created by the administrator. Use only synthetic training evidence. Your email is used for account administration and verification.</div>'))
+                return self.auth_page('register' if path=='/register' else 'verify' if path in ('/verify-email','/resend-email') and CLOUD else 'login')
             if u['role']=='student':return self.redirect('/workplace')
+            if path not in ('/','/portal'):return self.redirect('/portal')
             return self.reply(200,layout('Welcome, '+u['name'],self.dashboard(u),u))
         if path=='/workplace':
             if not u or u['role']!='student':return self.redirect()
@@ -129,6 +131,35 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200,r['data'],'application/json',{'Content-Disposition':f'attachment; filename="evidence-{id}.json"'})
         if path[1:] in STATIC and path!='/index.html':return self.reply(200,(ROOT/path[1:]).read_bytes(),mimetypes.guess_type(path)[0] or 'application/octet-stream')
         return self.error_page('Page not found.',404,u)
+    def auth_page(self,mode='login',message='',status=200):
+        alert='<div class="auth-error" role="alert">'+E(message)+'</div>' if message else ''
+        username=field('username','Username',maxlength=32).replace('type="text"','type="text" autocomplete="username" autocapitalize="none" spellcheck="false"')
+        password=field('password','Password','password',128).replace('type="password"','type="password" autocomplete="current-password"')
+        if mode=='register':
+            title='Create your account'
+            description='Start your virtual software engineering internship.'
+            name=field('name','Full name').replace('type="text"','type="text" autocomplete="name"')
+            email=field('email','Email address','email',254).replace('type="email"','type="email" autocomplete="email"') if CLOUD else ''
+            new_password=field('password','Password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="12"')
+            controls=form('/register',name+username+'<p class="auth-hint">3–32 letters, numbers, dots, dashes or underscores.</p>'+email+new_password+'<p class="auth-hint">Use at least 12 characters.</p>'+(registration.HONEYPOT if CLOUD else ''),button='Create account')
+            switch='<p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>'
+            verification='<p class="auth-hint">Email ownership verification is not currently enabled.</p>' if CLOUD and not registration.mail_ready() else ''
+        elif mode=='verify':
+            title='Verify your email'
+            description='Complete account verification before signing in.'
+            controls=self.email_controls()
+            switch='<p class="auth-switch"><a href="/login">Back to sign in</a></p>'
+            verification=''
+        else:
+            title='Welcome back'
+            description='Sign in to continue your internship.'
+            controls=form('/login',username+password,button='Sign in')
+            switch='<p class="auth-switch">Don’t have an account? <a href="/register">Create account</a></p>'
+            verification='<p class="auth-hint auth-verify"><a href="/verify-email">Verify your email or request a new code</a></p>' if CLOUD and registration.mail_ready() else ''
+        google=self.google_button() if CLOUD and mode in ('login','register') else ''
+        if google:google='<div class="auth-divider"><span>or</span></div>'+google
+        body='<section class="auth-shell"><article class="card auth-card"><div class="auth-heading"><h1>'+E(title)+'</h1><p>'+E(description)+'</p></div>'+alert+controls+google+verification+switch+'</article><p class="auth-caption">Practical workplace training · Not an employment placement</p></section>'
+        return self.reply(status,layout(title,body,auth=True))
     def google_button(self):
         if not google_signin.ready():return ''
         return '<div class="actions"><a class="btn" href="/auth/google/start">Continue with Google</a></div><p class="muted">New Google students use their verified Google email. Existing accounts keep their password login.</p>'
@@ -297,12 +328,12 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/register':
                 if u:return self.error_page('Sign out before creating a new account.',403,u)
                 if not CLOUD:
-                    add_user(f.get('username',''),f.get('name',''),f.get('password',''),'student');return self.redirect()
-                if f.get('website',''):return self.error_page('Registration could not be completed.',400)
+                    add_user(f.get('username',''),f.get('name',''),f.get('password',''),'student');return self.redirect('/login')
+                if f.get('website',''):return self.auth_page('register','Registration could not be completed.',400)
                 username=f.get('username','').strip().lower();name=f.get('name','').strip();password=f.get('password','')
                 email=registration.normalize_email(f.get('email',''))
                 if not re.fullmatch(r'[a-z0-9_.-]{3,32}',username) or not 1<=len(name)<=60 or not 12<=len(password)<=128:raise ValueError('Username 3–32 letters/numbers/dot/dash/underscore; name 1–60; password 12–128 characters.')
-                if not reserve_limit('register-global',3600,30) or not reserve_limit('register-email:'+hashlib.sha256(email.encode()).hexdigest(),3600,3):return self.error_page('Registration limit reached. Try later.',429)
+                if not reserve_limit('register-global',3600,30) or not reserve_limit('register-email:'+hashlib.sha256(email.encode()).hexdigest(),3600,3):return self.auth_page('register','Registration limit reached. Try later.',429)
                 with connect() as c:
                     row=c.execute('INSERT INTO users(username,name,password,role) VALUES(?,?,?,?) RETURNING id',(username,name,pw_hash(password),'student')).fetchone()
                     c.execute('INSERT INTO account_profiles(user_id,email,email_verified) VALUES(?,?,0)',(row['id'],email))
@@ -310,7 +341,9 @@ class Handler(BaseHTTPRequestHandler):
                     sent=registration.issue_code(connect,row['id'],email)
                     msg='Check your email for a verification code before signing in.' if sent else 'Your account was created, but email delivery failed. Request a new code from the portal.'
                 else:msg='Your student account was created. You can sign in now; your email remains unverified until email delivery is configured.'
-                return self.reply(200,layout('Account created','<article class="card"><p>'+E(msg)+'</p><a href="/portal" class="btn primary">Continue to sign in</a></article>'))
+                destination='/verify-email' if registration.mail_ready() else '/login'
+                label='Verify email' if registration.mail_ready() else 'Continue to sign in'
+                return self.reply(200,layout('Account created','<section class="auth-shell"><article class="card auth-card"><h1>Account created</h1><p>'+E(msg)+'</p><div class="actions"><a href="'+destination+'" class="btn primary">'+label+'</a></div></article></section>',auth=True))
             if path in ('/verify-email','/resend-email') and CLOUD:
                 username=f.get('username','').strip().lower();password=f.get('password','')
                 if not registration.mail_ready():return self.error_page('Email verification is not available yet.',503)
@@ -327,14 +360,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,layout('Email verified','<p>You can now <a href="/portal">sign in</a>.</p>'))
             if path=='/login':
                 username=f.get('username','').lower().strip();password=f.get('password','')
-                if CLOUD and (not reserve_limit('login-global',60,90) or not reserve_limit('login-user:'+hashlib.sha256(username.encode()).hexdigest(),300,8)):return self.error_page('Too many sign-in attempts. Try again later.',429)
-                if len(password)>128:return self.error_page('Invalid credentials.',403)
+                if CLOUD and (not reserve_limit('login-global',60,90) or not reserve_limit('login-user:'+hashlib.sha256(username.encode()).hexdigest(),300,8)):return self.auth_page('login','Too many sign-in attempts. Try again later.',429)
+                if len(password)>128:return self.auth_page('login','Incorrect username or password.',403)
                 with connect() as c:
                     row=c.execute('SELECT * FROM users WHERE username=?',(username,)).fetchone()
-                    if not row or not verify(password,row['password']):return self.error_page('Invalid credentials.',403)
-                    if c.execute('SELECT 1 FROM account_suspensions WHERE user_id=?',(row['id'],)).fetchone():return self.error_page('This account is suspended.',403)
+                    if not row or not verify(password,row['password']):return self.auth_page('login','Incorrect username or password.',403)
+                    if c.execute('SELECT 1 FROM account_suspensions WHERE user_id=?',(row['id'],)).fetchone():return self.auth_page('login','This account is suspended.',403)
                     profile=c.execute('SELECT email_verified FROM account_profiles WHERE user_id=?',(row['id'],)).fetchone()
-                    if CLOUD and registration.mail_ready() and profile and not profile['email_verified']:return self.error_page('Verify your email before signing in. Use the verification form on the portal.',403)
+                    if CLOUD and registration.mail_ready() and profile and not profile['email_verified']:return self.auth_page('login','Verify your email before signing in. Use the verification link below.',403)
                     token=secrets.token_urlsafe(32);c.execute('DELETE FROM sessions WHERE expires<=? OR token=?',(int(time.time()),self.token()));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(token,row['id'],secrets.token_urlsafe(32),int(time.time())+8*3600))
                 return self.redirect('/workplace' if row['role']=='student' else '/portal',cookie=f'cwe_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
             if not u or not hmac.compare_digest(f.get('csrf',''),u['csrf']):return self.error_page('Invalid or expired session.',403)
@@ -368,7 +401,9 @@ class Handler(BaseHTTPRequestHandler):
                 with connect() as c:c.execute('INSERT INTO reviews(evidence_id,mentor_id,feedback) VALUES(?,?,?)',(id,u['id'],feedback))
                 return self.redirect()
             return self.error_page('Not authorized.',403,u)
-        except (ValueError,RecursionError)+INTEGRITY as exc:return self.error_page('Invalid submission or username/email already exists. '+(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,json.JSONDecodeError) else ''),400,u)
+        except (ValueError,RecursionError)+INTEGRITY as exc:
+            if path=='/register':return self.auth_page('register','Check the details: username or email may already exist. Use a valid email and a password of at least 12 characters.',400)
+            return self.error_page('Invalid submission or username/email already exists. '+(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,json.JSONDecodeError) else ''),400,u)
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--port',type=int,default=8080);parser.add_argument('--create-admin',action='store_true');args=parser.parse_args();init()
     if args.create_admin:
