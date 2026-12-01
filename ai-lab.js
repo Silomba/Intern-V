@@ -73,7 +73,7 @@
   updateChrome();$('#crumb').textContent='AI Mentor';
   const disabled=state.mode==='assessment',c=taskContext(),messages=currentHistory();
   const status=disabled?'Disabled in assessment mode':busy?'ELI is preparing your hint…':lastLive==='failed'?'Live AI unavailable':lastLive==='ok'?'Live AI responded':connection===null?'Checking AI connection…':connection.enabled?'Live AI configured':'Offline guidance available';
-  const head=page('AI Mentor','Choose a problem. ELI will guide your approach without doing the work for you.','ENGINEERING GUIDANCE');
+  const head=page('AI Mentor','Choose a problem. ELI will guide your approach without doing the work for you.','ENGINEERING GUIDANCE',btn('All AI tools','ai-tools'));
   const picker='<label for="aiContext">Choose a problem</label><select id="aiContext" '+(busy?'disabled':'')+'><option value="">Select an assignment, project or incident</option>'+tasks().map(([k,l])=>'<option value="'+esc(k)+'" '+(k===selected?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
   root.innerHTML=head+'<article class="card eli-chat task-mentor"><div class="eli-chat-head"><div class="eli-avatar" aria-hidden="true">E</div><div class="eli-identity"><h2>ELI</h2><p>'+esc(status)+'</p></div></div>'+
    (disabled?'<div class="callout">AI Mentor is not available in independent assessment mode.</div>':

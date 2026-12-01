@@ -12,7 +12,7 @@ with sync_playwright() as p:
  page.add_script_tag(content='window.CWE_ACCOUNT={id:1,name:"Test Student"}')
  page.add_style_tag(content=(root/'styles.css').read_text()+'\n'+(root/'easy-workplace.css').read_text())
  for js in ['missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js']:page.add_script_tag(content=(root/js).read_text())
- page.locator('[data-view=ai]').click();page.get_by_text('Live AI configured',exact=True).wait_for()
+ page.locator('[data-view="ai-tools"]').click();page.locator('#content [data-go="ai"]').click();page.get_by_text('Live AI configured',exact=True).wait_for()
  assert page.locator('[data-ai=send]').count()==0
  page.locator('#aiContext').select_option('ticket:ENG-101')
  page.locator('[data-ai=send]').click();assert page.evaluate('requests.length===0')
@@ -33,7 +33,7 @@ with sync_playwright() as p:
  page.locator('#aiQuestion').fill('Why is this broken?');page.locator('[data-ai=send]').click()
  page.get_by_text('Mock provider quota',exact=False).wait_for();assert page.locator('#aiQuestion').input_value()=='Why is this broken?'
  page.locator('[data-ai=offline]').click();assert page.evaluate('state.eliChat.at(-1).kind==="local"')
- page.locator('[data-view=roadmap]').click();page.locator('#trainingMode').select_option('assessment');page.locator('[data-view=ai]').click()
+ page.locator('[data-view=roadmap]').click();page.locator('#trainingMode').select_option('assessment');page.locator('[data-view="ai-tools"]').click();page.locator('#content [data-go="ai"]').click()
  assert page.locator('[data-ai=send]').count()==0
  assert not errors,errors;b.close()
  print('PASS: task selection, progressive hints, consent, scoped conversation, optional source, attempt validation, fallback and assessment restriction (mocked).')

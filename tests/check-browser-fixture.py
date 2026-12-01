@@ -16,6 +16,9 @@ with sync_playwright() as p:
     page.locator('#moreNav summary').click()
     assert 'Welcome,' in page.locator('h1').inner_text()
     page.locator('#headerAccount summary').click();assert page.locator('#headerAccount').evaluate('(el)=>el.open');page.keyboard.press('Escape');assert not page.locator('#headerAccount').evaluate('(el)=>el.open')
+    page.locator('[data-view="ai-tools"]').click();assert page.locator('.ai-hub-card').count()==3
+    assert page.locator('[data-view="ai"], [data-view="interview"], [data-view="reviews"]').count()==0
+    assert page.locator('#content [data-go="ai"]').count()==1 and page.locator('#content [data-go="interview"]').count()==1
     for v in ['inbox','roadmap','projects','backlog','workspace','sprint','incident','team','skills','library','portfolio','settings','home']:
         page.locator(f'[data-view="{v}"]').click();assert page.locator('h1').count()==1,v
     page.locator('[data-view="projects"]').click();page.locator('[data-work="repo"][data-val="campusflow"]').click();page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests!==null');assert page.evaluate('R(P(state.repo)).tests.some(t=>!t.pass)')
@@ -25,7 +28,7 @@ with sync_playwright() as p:
     page.locator('[data-view="incident"]').click()
     for k in ['logs','metrics','changes']:page.locator(f'[data-work="inspect"][data-val="{k}"]').click()
     page.locator('[data-work="mitigate"][data-val="rollback"]').click();page.locator('[data-work="verify"]').click();page.locator('#incidentReport').fill('A leaked handle exhausted the pool after deployment. Rolled back and verified recovery. Add lifecycle tests and alerts.');page.locator('[data-work="closeincident"]').click();assert page.get_by_text('Incident closed',exact=True).count()
-    page.locator('[data-view="interview"]').click()
+    page.locator('[data-view="ai-tools"]').click();page.locator('#content [data-go="interview"]').click()
     page.locator('[data-work="interviewstart"]').click()
     assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
     assert page.locator('.interview-question').count()==1 and page.locator('.ai-shortcut').count()==0
@@ -36,7 +39,7 @@ with sync_playwright() as p:
     assert page.get_by_text('Offline · Question 2 of 10',exact=True).count()==1
     assert page.evaluate('state.interview.cs01.answer.includes("LIFO")')
     page.locator('#interviewAnswer').fill('My draft response')
-    page.locator('[data-view="home"]').click();page.locator('[data-view="interview"]').click()
+    page.locator('[data-view="home"]').click();page.locator('[data-view="ai-tools"]').click();page.locator('#content [data-go="interview"]').click()
     assert page.locator('#interviewAnswer').input_value()=='My draft response'
     for _ in range(9):page.locator('[data-work="interviewskip"]').click()
     assert page.get_by_text('Interview complete',exact=True).count()==1
