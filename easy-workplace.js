@@ -41,6 +41,7 @@
   if(next==='ai-tools'){view=next;updateChrome();root.innerHTML=aiTools();readAIStatus();}
   else if(next==='reviews'&&!window.CWE_ACCOUNT){view='ai-tools';updateChrome();root.innerHTML=aiTools();toast('Sign in to access AI Code Review.');}
   else original(next);
+  if(view==='settings'&&window.CWE_ACCOUNT?.cloud)root.insertAdjacentHTML('afterbegin','<article class="card" style="margin-bottom:16px"><h2>Account security</h2><p>Manage your verified recovery email and password recovery options.</p><a class="btn" href="/account-security">Account security</a></article>');
   if(view==='home'){root.innerHTML=homeScreen();if(!storageOK)root.insertAdjacentHTML('afterbegin','<div class="callout">Browser storage is unavailable. Export your work before leaving.</div>');}
   const crumb=$('#crumb');if(crumb&&names[view])crumb.textContent=names[view];
   if(more.has(view))document.getElementById('moreNav').open=true;

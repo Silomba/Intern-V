@@ -1,5 +1,5 @@
 """Account metadata, optional HTTPS email verification and suspension support."""
-import hashlib, json, os, re, secrets, time, urllib.request, urllib.error
+import hashlib, json, os, re, secrets, time, urllib.request, urllib.error, logging
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS account_profiles(
 user_id INTEGER PRIMARY KEY REFERENCES users(id), email TEXT UNIQUE NOT NULL,
@@ -17,16 +17,26 @@ def normalize_email(value):
 def mail_ready():
     return bool(os.environ.get('RESEND_API_KEY','').strip() and os.environ.get('CWE_EMAIL_FROM','').strip())
 
-def deliver(email,code):
+def deliver_message(email,subject,text):
+    """Send only to a validated address. No credentials, recipient or message body in logs."""
     if not mail_ready():return False
-    payload={'from':os.environ['CWE_EMAIL_FROM'].strip(),'to':[email],'subject':'Intern-V email verification','text':'Your Intern-V verification code is: '+code+'\n\nIt expires in 30 minutes. If you did not create this account, ignore this message.'}
-    req=urllib.request.Request('https://api.resend.com/emails',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+os.environ['RESEND_API_KEY'].strip(),'Content-Type':'application/json','User-Agent':'Intern-V/3.1'},method='POST')
+    email=normalize_email(email)
+    payload={'from':os.environ['CWE_EMAIL_FROM'].strip(),'to':[email],'subject':subject,'text':text}
+    req=urllib.request.Request('https://api.resend.com/emails',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+os.environ['RESEND_API_KEY'].strip(),'Content-Type':'application/json','User-Agent':'Intern-V/3.5'},method='POST')
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,*a,**k):return None
     try:
         with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as res:
             return 200<=res.status<300
-    except (OSError,ValueError):return False
+    except urllib.error.HTTPError as exc:
+        logging.warning('Email provider rejected request: HTTP %s',exc.code)
+        return False
+    except (OSError,ValueError):
+        logging.warning('Email provider connection failed')
+        return False
+
+def deliver(email,code):
+    return deliver_message(email,'Intern-V email verification','Your Intern-V verification code is: '+code+'\n\nIt expires in 30 minutes. If you did not create this account, ignore this message.')
 
 def issue_code(connect,user_id,email):
     code=secrets.token_urlsafe(24)

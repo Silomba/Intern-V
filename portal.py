@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 import ai_service
 import eli_mentor
 import registration
+import recovery
 import google_signin
 from contextlib import contextmanager
 DATABASE_URL=os.environ.get("DATABASE_URL", "").strip()
@@ -50,6 +51,7 @@ def init():
     with connect() as c:
         c.executescript(schema)
         c.executescript(registration.SCHEMA)
+        c.executescript(recovery.SCHEMA)
         c.executescript(google_signin.SCHEMA)
         c.executescript(eli_mentor.SCHEMA)
         c.executescript("""CREATE TABLE IF NOT EXISTS ai_test_accounts(user_id INTEGER PRIMARY KEY REFERENCES users(id));
@@ -94,13 +96,13 @@ def field(name,label,kind='text',maxlength=60):return f'<label for="{name}">{lab
 def layout(title,body,u=None,auth=False):
     if u:
         initials=''.join(word[0].upper() for word in u['name'].split()[:2]) or 'IV'
-        top=f'<details class="account-menu"><summary aria-label="Account options"><span class="avatar">{E(initials)}</span><span class="profile"><strong>{E(u["name"])}</strong><small>{E(u["role"].title())}</small></span><span class="header-chevron" aria-hidden="true"></span></summary><div class="account-popover"><strong>{E(u["name"])}</strong><p class="muted">{E(u["role"].title())} account</p>'+form('/logout','',u,'Sign out')+'</div></details>'
+        top=f'<details class="account-menu"><summary aria-label="Account options"><span class="avatar">{E(initials)}</span><span class="profile"><strong>{E(u["name"])}</strong><small>{E(u["role"].title())}</small></span><span class="header-chevron" aria-hidden="true"></span></summary><div class="account-popover"><strong>{E(u["name"])}</strong><p class="muted">{E(u["role"].title())} account</p>'+('<p><a href="/account-security">Account security</a></p>' if CLOUD else '')+form('/logout','',u,'Sign out')+'</div></details>'
     else:top='<span class="header-beta">'+('Training beta' if CLOUD else 'Local pilot')+'</span>'
     heading='' if auth else f'<div class="pagehead"><div><div class="eyebrow">ACCOUNT &amp; REVIEW</div><h1>{E(title)}</h1></div></div>'
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/easy-workplace.css"><script defer src="/portal.js"></script></head><body class="account-page"><header class="topbar portal-header"><a href="/portal" class="portal-brand"><span class="brandmark" aria-hidden="true">&lt;/&gt;</span><span class="portal-brand-text"><strong>Intern-V</strong><small>CodeWithEli</small></span></a><div class="topright">{top}</div></header><main class="content" style="max-width:1060px">{heading}{body}<footer>Training portal · Synthetic training evidence · No accredited credential</footer></main></body></html>'''
 class Handler(BaseHTTPRequestHandler):
     def reply(self,status,body,content='text/html; charset=utf-8',headers=None):
-        b=body.encode() if isinstance(body,str) else body;self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer' if urlparse(self.path).path==google_signin.CALLBACK else 'same-origin');self.send_header('X-Frame-Options','DENY');policy="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        b=body.encode() if isinstance(body,str) else body;self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer' if urlparse(self.path).path in (google_signin.CALLBACK,'/forgot-password','/reset-password','/account-security') else 'same-origin');self.send_header('X-Frame-Options','DENY');policy="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         path=urlparse(self.path).path
         if path=='/workplace':policy=policy.replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'")
         if CLOUD and path!='/runner.js':policy=policy.replace(" 'unsafe-eval' blob:","")
@@ -125,6 +127,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed_host():return self.error_page('Use the local loopback address.',403)
         path=urlparse(self.path).path;u=self.user()
         if CLOUD and path in ('/auth/google/start',google_signin.CALLBACK):return self.google_auth(path,u)
+        if CLOUD and path in ('/forgot-password','/reset-password'):
+            return self.auth_page('forgot' if path=='/forgot-password' else 'reset')
+        if CLOUD and path=='/account-security':
+            if not u:return self.redirect('/login')
+            return self.security_page(u)
         if path in ('/','/portal','/login','/register','/verify-email','/resend-email'):
             if not u:
                 return self.auth_page('register' if path=='/register' else 'verify' if path in ('/verify-email','/resend-email') and CLOUD else 'login')
@@ -167,6 +174,18 @@ class Handler(BaseHTTPRequestHandler):
             controls=form('/register',name+username+'<p class="auth-hint">3–32 letters, numbers, dots, dashes or underscores.</p>'+email+new_password+'<p class="auth-hint">Use at least 12 characters.</p>'+(registration.HONEYPOT if CLOUD else ''),button='Create account')
             switch='<p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>'
             verification='<p class="auth-hint">Email ownership verification is not currently enabled.</p>' if CLOUD and not registration.mail_ready() else ''
+        elif mode=='forgot':
+            title='Forgot your password?'
+            description='Enter your verified recovery email. If eligible, you will receive a reset code.'
+            controls=form('/forgot-password',field('email','Email address','email',254).replace('type="email"','type="email" autocomplete="email"')+registration.HONEYPOT,button='Send reset code') if registration.mail_ready() else '<div class="note">Email recovery is not currently configured. Contact the administrator.</div>'
+            switch='<p class="auth-switch"><a href="/reset-password">Already have a reset code?</a> · <a href="/login">Back to sign in</a></p>'
+            verification=''
+        elif mode=='reset':
+            title='Reset your password'
+            description='Enter the code from your email and choose a new password. Codes expire in 15 minutes.'
+            controls=form('/reset-password',field('email','Email address','email',254).replace('type="email"','type="email" autocomplete="email"')+field('code','Reset code',maxlength=80).replace('type="text"','type="text" autocomplete="one-time-code" spellcheck="false" autocapitalize="none"')+field('password','New password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="12"')+field('confirm_password','Confirm new password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="12"'),button='Reset password')
+            switch='<p class="auth-switch"><a href="/forgot-password">Request another code</a> · <a href="/login">Back to sign in</a></p>'
+            verification=''
         elif mode=='verify':
             title='Verify your email'
             description='Complete account verification before signing in.'
@@ -178,11 +197,30 @@ class Handler(BaseHTTPRequestHandler):
             description='Sign in to continue your internship.'
             controls=form('/login',username+password,button='Sign in')
             switch='<p class="auth-switch">Don’t have an account? <a href="/register">Create account</a></p>'
-            verification='<p class="auth-hint auth-verify"><a href="/verify-email">Verify your email or request a new code</a></p>' if CLOUD and registration.mail_ready() else ''
+            verification=('<p class="auth-hint"><a href="/forgot-password">Forgot password?</a></p>' if CLOUD else '')+('<p class="auth-hint auth-verify"><a href="/verify-email">Verify your email or request a new code</a></p>' if CLOUD and registration.mail_ready() else '')
         google=self.google_button() if CLOUD and mode in ('login','register') else ''
         if google:google='<div class="auth-divider"><span>or</span></div>'+google
         body='<section class="auth-shell"><article class="card auth-card"><div class="auth-heading"><h1>'+E(title)+'</h1><p>'+E(description)+'</p></div>'+alert+controls+google+verification+switch+'</article><p class="auth-caption">Practical workplace training · Not an employment placement</p></section>'
         return self.reply(status,layout(title,body,auth=True))
+    def security_page(self,u,message='',status=200):
+        with connect() as c:
+            profile=c.execute('SELECT email,email_verified FROM account_profiles WHERE user_id=?',(u['id'],)).fetchone()
+            pending=c.execute('SELECT email FROM recovery_enrollments WHERE user_id=? AND expires>?',(u['id'],int(time.time()))).fetchone()
+        body='<article class="card"><h2>Recovery email</h2>'
+        if message:body+='<div class="note" role="status">'+E(message)+'</div>'
+        body+='<p>Email service: '+('Configured (delivery not verified)' if registration.mail_ready() else 'Not configured')+'.</p>'
+        if profile:
+            body+='<p>'+E(profile['email'])+' · '+('Verified' if profile['email_verified'] else 'Not verified')+'</p>'
+            if not profile['email_verified']:body+='<p>Sign out and use the email verification page to verify this existing address.</p>'
+            elif u['role']=='admin' and registration.mail_ready():body+=form('/email-test','',u,'Send test email to my verified address')
+            body+='<p>For security, changing an existing recovery email is not supported on this page.</p>'
+        elif registration.mail_ready():
+            body+='<p>Add and verify a recovery email while you still know your current password.</p>'+form('/recovery-enroll',field('email','Recovery email','email',254)+field('password','Current password','password',128).replace('type="password"','type="password" autocomplete="current-password"'),u,'Send verification code')
+            if pending:
+                body+='<p>Verification pending for '+E(pending['email'])+'.</p>'+form('/recovery-confirm',field('code','Verification code',maxlength=80)+field('password','Current password','password',128).replace('id="password"','id="confirm_current_password"').replace('for="password"','for="confirm_current_password"').replace('type="password"','type="password" autocomplete="current-password"'),u,'Verify recovery email')
+        else:body+='<p>Recovery email enrollment requires a working email provider.</p>'
+        body+='</article><p><a class="btn" href="'+('/workplace' if u['role']=='student' else '/portal')+'">Back to account</a></p>'
+        return self.reply(status,layout('Account security',body,u))
     def google_button(self):
         if not google_signin.ready():return ''
         return '<div class="actions"><a class="btn" href="/auth/google/start">Continue with Google</a></div><p class="muted">New Google students use their verified Google email. Existing accounts keep their password login.</p>'
@@ -231,6 +269,7 @@ class Handler(BaseHTTPRequestHandler):
             allowlist=', '.join(E(x['username']) for x in allowed) or 'No test accounts enabled'
             switch='disable' if enabled else 'enable'
             intro+='<article class="card" style="margin-bottom:16px"><h2>AI Developer Mode</h2><p><strong>'+('Enabled' if enabled else 'Disabled')+'</strong> · Designated student accounts only.</p><p>Authorized test accounts bypass daily, hourly and per-minute app AI request quotas. Provider billing and concurrency safeguards still apply. Ordinary students retain normal limits.</p>'+form('/ai-test-mode','<input type="hidden" name="action" value="'+switch+'">',u,'Disable developer mode' if enabled else 'Enable developer mode')+'<p><strong>Authorized test accounts:</strong> '+allowlist+'</p>'+form('/ai-test-mode',field('target','Student test account username',maxlength=32)+'<label for="ai_test_action">Action</label><select class="field" name="action" id="ai_test_action"><option value="grant">Grant developer access</option><option value="revoke">Revoke developer access</option></select>',u,'Update test access')+'<p class="muted">Disable Developer Mode before public release. A server environment value of CWE_AI_TEST_MODE=false overrides this setting.</p></article>'
+            if CLOUD:intro+='<article class="card" style="margin-bottom:16px"><h2>Email services</h2><p>'+('Resend credentials configured. Delivery needs verification.' if registration.mail_ready() else 'Set RESEND_API_KEY and CWE_EMAIL_FROM on Render.')+'</p><a class="btn" href="/account-security">Recovery email &amp; test delivery</a></article>'
             intro+='<article class="card"><h2>Account management</h2><p>Latest 100 accounts. Suspend or restore any student or mentor by username; administrator accounts cannot be changed here.</p>'+form('/account-state',field('target','Username',maxlength=32)+'<label for="account_action">Action</label><select class="field" name="action" id="account_action"><option value="suspend">Suspend</option><option value="restore">Restore</option></select>',u,'Update account')+'<div style="overflow:auto"><table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th></tr></thead><tbody>'+''.join(f'<tr><td>{E(a["username"])}</td><td>{E(a["role"])}</td><td>{"Suspended" if a["suspended"] else "Active"}</td><td>{"Verified" if a["email_verified"]==1 else "Unverified" if a["email_verified"]==0 else "Legacy"}</td><td>{a["submissions"]}</td><td>{"Saved" if a["has_backup"] else "None"}</td></tr>' for a in accounts)+'</tbody></table></div></article>'
         else:intro='<article class="card" style="margin-bottom:16px"><h2>Mentor review queue</h2><p>Download submissions, inspect source, independently reproduce tests and record specific feedback. Do not equate automated practice scores with hiring suitability.</p></article>'
         cards=[]
@@ -376,6 +415,23 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeError):return self.error_page('Invalid form.',400)
         path=urlparse(self.path).path;u=self.user()
         try:
+            if CLOUD and path=='/forgot-password':
+                if not registration.mail_ready():return self.auth_page('forgot','Email recovery is temporarily unavailable.',503)
+                if f.get('website',''):return self.auth_page('forgot','If the email is eligible, a reset code will be sent.')
+                try:email=registration.normalize_email(f.get('email',''))
+                except ValueError:return self.auth_page('forgot','Enter a valid email address.',400)
+                if reserve_limit('reset-mail-global',3600,20) and reserve_limit('reset-mail:'+recovery.digest(email),3600,3):
+                    recovery.request_reset(connect,email,ORIGIN)
+                return self.reply(200,layout('Check your email','<section class="auth-shell"><article class="card auth-card"><h1>Check your email</h1><p>If the address is eligible, a password reset code will be sent. Check your spam folder. Codes expire in 15 minutes.</p><div class="actions"><a class="btn primary" href="/reset-password">Enter reset code</a><a class="btn" href="/login">Back to sign in</a></div></article></section>',auth=True))
+            if CLOUD and path=='/reset-password':
+                try:email=registration.normalize_email(f.get('email',''))
+                except ValueError:return self.auth_page('reset','Invalid or expired reset code.',400)
+                password=f.get('password','');code=f.get('code','').strip()
+                if not 12<=len(password)<=128 or password!=f.get('confirm_password',''):return self.auth_page('reset','Use matching passwords of at least 12 characters.',400)
+                if not reserve_limit('reset-attempt-global',60,60) or not reserve_limit('reset-attempt:'+recovery.digest(email),900,8):return self.auth_page('reset','Too many attempts. Try again later.',429)
+                if not recovery.valid_code(code) or not recovery.reset_password(connect,email,code,pw_hash(password),bool(DATABASE_URL)):return self.auth_page('reset','Invalid or expired reset code. Request another code.',400)
+                registration.deliver_message(email,'Intern-V password changed','Your Intern-V password has been changed. Previous sessions have been revoked.\nIf you did not make this change, contact the administrator immediately.')
+                return self.reply(200,layout('Password updated','<section class="auth-shell"><article class="card auth-card"><h1>Password updated</h1><p>Your previous sessions have been signed out. Sign in with your new password and existing username.</p><a class="btn primary" href="/login">Sign in</a></article></section>',auth=True),headers={'Set-Cookie':'cwe_session=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'})
             if path=='/register':
                 if u:return self.error_page('Sign out before creating a new account.',403,u)
                 if not CLOUD:
@@ -414,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
                 if CLOUD and (not reserve_limit('login-global',60,90) or not reserve_limit('login-user:'+hashlib.sha256(username.encode()).hexdigest(),300,8)):return self.auth_page('login','Too many sign-in attempts. Try again later.',429)
                 if len(password)>128:return self.auth_page('login','Incorrect username or password.',403)
                 with connect() as c:
-                    row=c.execute('SELECT * FROM users WHERE username=?',(username,)).fetchone()
+                    row=c.execute('SELECT * FROM users WHERE username=?'+(' FOR UPDATE' if DATABASE_URL else ''),(username,)).fetchone()
                     if not row or not verify(password,row['password']):return self.auth_page('login','Incorrect username or password.',403)
                     if c.execute('SELECT 1 FROM account_suspensions WHERE user_id=?',(row['id'],)).fetchone():return self.auth_page('login','This account is suspended.',403)
                     profile=c.execute('SELECT email_verified FROM account_profiles WHERE user_id=?',(row['id'],)).fetchone()
@@ -422,6 +478,26 @@ class Handler(BaseHTTPRequestHandler):
                     token=secrets.token_urlsafe(32);c.execute('DELETE FROM sessions WHERE expires<=? OR token=?',(int(time.time()),self.token()));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(token,row['id'],secrets.token_urlsafe(32),int(time.time())+8*3600))
                 return self.redirect('/workplace' if row['role']=='student' else '/portal',cookie=f'cwe_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
             if not u or not hmac.compare_digest(f.get('csrf',''),u['csrf']):return self.error_page('Invalid or expired session.',403)
+            if CLOUD and path in ('/recovery-enroll','/recovery-confirm','/email-test'):
+                if not registration.mail_ready():return self.security_page(u,'Email service is not configured.',503)
+                if path=='/email-test':
+                    if u['role']!='admin':return self.error_page('Not authorized.',403,u)
+                    if not reserve_limit('mail-test:'+str(u['id']),3600,3):return self.security_page(u,'Test email limit reached.',429)
+                    with connect() as c:profile=c.execute('SELECT email FROM account_profiles WHERE user_id=? AND email_verified=1',(u['id'],)).fetchone()
+                    if not profile:return self.security_page(u,'Verify your own recovery email first.',400)
+                    sent=registration.deliver_message(profile['email'],'Intern-V email test','Your Intern-V email provider accepted this test message. No account data was changed.')
+                    return self.security_page(u,'Provider accepted the test email. Check your inbox.' if sent else 'Provider rejected the test email. Check the Render email configuration and logs.',200 if sent else 503)
+                if not reserve_limit('recovery-enroll-attempt:'+str(u['id']),900,8):return self.security_page(u,'Too many attempts. Try later.',429)
+                with connect() as c:account=c.execute('SELECT password FROM users WHERE id=?',(u['id'],)).fetchone()
+                password=f.get('password','')
+                if not account or len(password)>128 or not verify(password,account['password']):return self.security_page(u,'Current password is incorrect.',403)
+                if path=='/recovery-enroll':
+                    if not reserve_limit('recovery-enroll-send:'+str(u['id']),3600,3) or not reserve_limit('recovery-enroll-global',3600,20):return self.security_page(u,'Email limit reached. Try later.',429)
+                    email=registration.normalize_email(f.get('email',''))
+                    sent=recovery.start_enrollment(connect,u['id'],email,ORIGIN)
+                    return self.security_page(u,'Check your recovery email for a code.' if sent else 'Could not send verification. Check the address and email configuration.',200 if sent else 400)
+                if not recovery.finish_enrollment(connect,u['id'],f.get('code','').strip(),bool(DATABASE_URL)):return self.security_page(u,'Invalid or expired verification code.',400)
+                return self.security_page(u,'Recovery email verified. Password reset is now available.')
             if path=='/logout':
                 with connect() as c:c.execute('DELETE FROM sessions WHERE token=?',(self.token(),))
                 return self.redirect(cookie='cwe_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
