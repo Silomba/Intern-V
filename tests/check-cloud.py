@@ -82,11 +82,11 @@ with tempfile.TemporaryDirectory() as tmp:
     original_ask=portal.ai_service.ask
     try:
         portal.ai_service.configured=lambda:True
-        portal.ai_service.ask=lambda uid,data:{'answer':'ELI: add a boundary test.','incomplete':False}
+        portal.ai_service.ask=lambda uid,data:{'report':{'summary':'Add a boundary test.','verdict':'insufficient_evidence','findings':[{'category':'testing','severity':'minor','title':'Boundary test','file':None,'line':None,'evidence':'No individual test evidence.','recommendation':'Add a boundary test.'}],'next_step':'Record results.'},'incomplete':False}
         live_payload={**eli_payload,'title':'Mock live review','liveConsent':True}
         assert request('/api/mentor/review','POST',body=live_payload,cookie=a,csrf=ac)[0]==201
         saved=json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]
-        assert saved['source']=='live' and 'boundary test' in saved['text']
+        assert saved['source']=='live' and 'boundary test' in saved['text'] and saved['report']['findings'][0]['category']=='testing'
         def quota_error(uid,data):raise portal.ai_service.AIError('Mock provider quota exhausted.',429)
         portal.ai_service.ask=quota_error
         fallback={**live_payload,'title':'Mock quota fallback'}
