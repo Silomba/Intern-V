@@ -27,13 +27,13 @@ with sync_playwright() as p:
     page.locator('[data-work="mitigate"][data-val="rollback"]').click();page.locator('[data-work="verify"]').click();page.locator('#incidentReport').fill('A leaked handle exhausted the pool after deployment. Rolled back and verified recovery. Add lifecycle tests and alerts.');page.locator('[data-work="closeincident"]').click();assert page.get_by_text('Incident closed',exact=True).count()
     page.locator('[data-view="interview"]').click()
     page.locator('[data-work="interviewstart"]').click()
-    assert page.get_by_text('Question 1 of 10',exact=True).count()==1
+    assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
     assert page.locator('.interview-question').count()==1 and page.locator('.ai-shortcut').count()==0
     page.locator('[data-work="interviewnext"]').click()
-    assert page.get_by_text('Question 1 of 10',exact=True).count()==1
+    assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
     page.locator('#interviewAnswer').fill('A stack uses LIFO; a queue uses FIFO.')
     page.locator('[data-work="interviewnext"]').click()
-    assert page.get_by_text('Question 2 of 10',exact=True).count()==1
+    assert page.get_by_text('Offline · Question 2 of 10',exact=True).count()==1
     assert page.evaluate('state.interview.cs01.answer.includes("LIFO")')
     page.locator('#interviewAnswer').fill('My draft response')
     page.locator('[data-view="home"]').click();page.locator('[data-view="interview"]').click()
@@ -42,7 +42,21 @@ with sync_playwright() as p:
     assert page.get_by_text('Interview complete',exact=True).count()==1
     assert page.evaluate('interviewCount()===1')
     page.locator('[data-work="interviewstart"]').click()
-    assert page.get_by_text('Question 1 of 10',exact=True).count()==1
+    assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
     assert page.evaluate('state.interviewSession.ids[0]==="cs06"')
+    # Mock live provider: verify the next request includes the preceding answer.
+    page.evaluate("""()=>{window.CWE_ACCOUNT={id:1,name:'Fixture'};window.confirm=()=>true;window.interviewRequests=[];window.fetch=async(url,opt)=>{if(url.endsWith('/status'))return {ok:true,json:async()=>({enabled:true,csrf:'fixture'})};const sent=JSON.parse(opt.body);window.interviewRequests.push(sent);return {ok:true,json:async()=>({question:sent.context.number===1?'How does a hash table handle collisions?':'When would you prefer a tree to a hash table?',topic:'Data structures',difficulty:sent.context.number===1?'foundation':'intermediate',model:'mock'})}};state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',roundId:'fixture'};render();}""")
+    page.locator('[data-work="interviewretry"]').click()
+    page.get_by_text('How does a hash table handle collisions?',exact=True).wait_for()
+    page.locator('#interviewAnswer').fill('Use chaining or open addressing.')
+    page.locator('[data-work="interviewlivenext"]').click()
+    page.get_by_text('When would you prefer a tree to a hash table?',exact=True).wait_for()
+    assert page.evaluate('interviewRequests[1].context.recentAnswers[0].answer==="Use chaining or open addressing."')
+    assert page.evaluate('interviewRequests[1].context.previousQuestions.includes("How does a hash table handle collisions?")')
+    page.evaluate("window.fetch=async(url,opt)=>url.endsWith('/status')?{ok:true,json:async()=>({enabled:true,csrf:'fixture'})}:{ok:false,json:async()=>({error:'Mock quota exhausted'})}")
+    page.locator('[data-work="interviewliveskip"]').click()
+    page.get_by_text('Mock quota exhausted',exact=True).wait_for()
+    assert page.locator('[data-work="interviewretry"]').count()==1
+    assert page.locator('[data-work="interviewstart"]').count()==1
     assert page.evaluate('JSON.parse(localStorage.getItem(KEY)).repos.campusflow.reviews[0].complete');assert not errors,errors
     b.close();print('PASS: navigation, browser Worker, starter failure, repair, preview, review, incident, mocked storage.')

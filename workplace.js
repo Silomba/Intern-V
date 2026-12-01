@@ -44,19 +44,72 @@ function interviewQuestion(id){return INTERVIEW.find(q=>q[0]===id)}
 function interviewCount(){return Object.values(state.interview||{}).filter(x=>typeof x==='string'?x.trim():x&&typeof x.answer==='string'&&x.answer.trim()).length}
 function interviewSession(){const s=state.interviewSession;return s&&Array.isArray(s.ids)&&s.ids.length===INTERVIEW_LENGTH&&new Set(s.ids).size===INTERVIEW_LENGTH&&s.ids.every(id=>interviewQuestion(id))&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.ids.length?s:null}
 function startInterview(){
+ state.interviewActive='local';
  const previous=interviewSession();const round=(Number.isSafeInteger(previous?.round)&&previous.round>=0?previous.round:0);
  // Each round covers five CS and five SE questions, increasing in difficulty.
  const ids=[];for(let i=0;i<5;i++){const offset=(round%3)*5+i;ids.push(INTERVIEW[offset][0],INTERVIEW[15+offset][0]);}
  state.interviewSession={ids,index:0,draft:'',round:round+1};save();render();
 }
+let interviewBusy=false,interviewError='';
+function liveSession(){const s=state.liveInterview;return s&&Array.isArray(s.questions)&&Array.isArray(s.answers)&&Number.isInteger(s.index)&&s.index>=0&&s.index<=INTERVIEW_LENGTH?s:null}
+function renderInterviewOnly(){if(view==='interview')render()}
+function liveStart(){
+ if(interviewBusy)return;
+ if(state.mode==='assessment'){toast('Live AI is disabled in independent assessment mode. Use the offline question bank.');return;}
+ if(!window.CWE_ACCOUNT){toast('Sign in to use live ELI interviews.');return;}
+ if(!confirm('Start a live ELI interview? Your questions and up to four recent answers are sent to OpenAI for follow-ups. Do not include personal information or secrets. Each question uses one AI request.'))return;
+ state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',roundId:Date.now().toString(36)};interviewError='';save();generateInterviewQuestion();
+}
+async function generateInterviewQuestion(){
+ const s=liveSession();if(!s||interviewBusy||s.index>=INTERVIEW_LENGTH||s.questions[s.index])return;
+ if(state.mode==='assessment'){interviewError='Live AI is disabled in independent assessment mode.';renderInterviewOnly();return;}
+ if(!window.CWE_ACCOUNT){interviewError='Sign in to use live ELI interviews.';renderInterviewOnly();return;}
+ interviewBusy=true;interviewError='';const owner=state,index=s.index;renderInterviewOnly();
+ try{
+  const auth=await fetch('/api/ai/status',{cache:'no-store',credentials:'same-origin'});if(!auth.ok)throw Error('Your session or AI service is unavailable.');
+  const config=await auth.json();if(!config.enabled)throw Error('Live AI is not configured. Use offline practice or contact the administrator.');
+  const previousQuestions=[...(Array.isArray(state.interviewQuestionHistory)?state.interviewQuestionHistory:[]),...s.questions.map(x=>x.question)].filter(x=>typeof x==='string');
+  const unique=[...new Set(previousQuestions)].slice(-40).map(x=>x.slice(0,500));
+  const recentAnswers=s.answers.slice(-4).map(x=>({question:String(x.question).slice(0,500),answer:String(x.answer||'').slice(0,1000)}));
+  const payload={mode:'interview_question',role:'DK',trainingMode:state.mode,question:'Generate the next technical interview question.',context:{number:index+1,previousQuestions:unique,recentAnswers},consent:true};
+  while(new TextEncoder().encode(JSON.stringify(payload.context)).length>23000&&unique.length>10)unique.shift();
+  if(new TextEncoder().encode(JSON.stringify(payload.context)).length>23000)throw Error('Interview context exceeds the size limit.');
+  const response=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':config.csrf},body:JSON.stringify(payload)});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to generate a live question.');
+  if(typeof data.question!=='string'||!data.question.trim()||typeof data.topic!=='string'||typeof data.difficulty!=='string')throw Error('ELI returned an invalid question.');
+  if(state===owner&&state.liveInterview===s&&s.index===index){
+   s.questions[index]={question:data.question,topic:data.topic,difficulty:data.difficulty,model:data.model||'AI'};
+   state.interviewQuestionHistory=[...new Set([...previousQuestions,data.question])].slice(-40);
+   state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'interview_question',context:'interview',provider:'OpenAI'}].slice(-200);save();
+  }
+ }catch(e){if(state===owner&&state.liveInterview===s)interviewError=String(e.message||'Live AI is unavailable.');}
+ finally{interviewBusy=false;renderInterviewOnly();}
+}
+function liveAdvance(skip){
+ const s=liveSession();if(!s||interviewBusy||!s.questions[s.index])return;
+ const q=s.questions[s.index],answer=skip?'':($('#interviewAnswer')?.value||'').trim();
+ if(!skip&&!answer){toast('Enter an answer or skip the question.');return}
+ s.answers.push({question:q.question,answer:answer.slice(0,4000),skipped:skip,topic:q.topic});
+ if(!skip){if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};state.interview['live-'+s.roundId+'-'+s.index]={question:q.question,topic:q.topic,answer:answer.slice(0,4000),source:'live',at:new Date().toISOString()};}
+ s.index++;s.draft='';persistEvent(skip?'Interview question skipped':'Interview response saved','Live ELI question '+s.index);
+ if(s.index<INTERVIEW_LENGTH)generateInterviewQuestion();
+}
+function liveInterviewPage(head){
+ const s=liveSession();if(!s)return '';
+ if(s.index>=INTERVIEW_LENGTH)return head+'<article class="card interview-card"><span class="tag done">Live ELI session</span><h2>Interview complete</h2><p>Answers saved: '+s.answers.filter(x=>!x.skipped).length+'/10. This is practice evidence, not a scored hiring assessment.</p><div class="actions">'+action('Start another live interview','interviewlive','','primary')+btn('Back to home','home')+'</div></article>';
+ const q=s.questions[s.index];
+ if(!q)return head+'<article class="card interview-card"><span class="tag">Live ELI interview · Question '+(s.index+1)+' of 10</span><h2>'+(interviewBusy?'ELI is preparing your next question':'Continue live interview')+'</h2><p role="status">'+esc(interviewError||(interviewBusy?'Generating a question using your interview context.':'Continue to generate the next question.'))+'</p><div class="actions">'+(interviewBusy?'':action('Retry live question','interviewretry','','primary')+action('Use offline question bank','interviewstart'))+'</div><p class="muted">Offline practice uses fixed questions and is not live AI. Previous responses remain saved.</p></article>';
+ return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag done">Live AI · Question '+(s.index+1)+' of 10</span><span class="muted">'+esc(q.topic)+' · '+esc(q.difficulty)+'</span></div>'+progress(percent(s.index,10))+'<h2 class="interview-question">'+esc(q.question)+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(s.draft||'')+'</textarea><div class="actions">'+action(s.index===9?'Finish interview':'Next question','interviewlivenext','','primary')+action('Skip question','interviewliveskip')+'</div><p class="muted">ELI adapts the next question to your recent answers. No hints or model answers are shown.</p></article>';
+}
 function interview(){
  const s=interviewSession(),head=page('Technical interview','Practice answering computer science and software engineering interview questions.','CAREER / INTERVIEW');
- if(!s)return head+'<article class="card interview-card"><h2>Ready for your interview?</h2><p>10 questions, one at a time. Answer in your own words.</p>'+action('Start interview','interviewstart','','primary')+'</article>';
- if(s.index===s.ids.length)return head+'<article class="card interview-card"><h2>Interview complete</h2><p>You reached the end of this 10-question practice session. Answers are saved as practice evidence; no interview grade is assigned.</p><div class="actions">'+action('Start another interview','interviewstart','','primary')+btn('Back to home','home')+'</div></article>';
+ if(state.interviewActive==='live'&&liveSession())return liveInterviewPage(head);
+ if(!s)return head+'<article class="card interview-card"><h2>Ready for your interview?</h2><p>10 questions, one at a time. ELI generates new technical questions and adapts to your answers when live AI is available.</p><div class="actions">'+action('Start live interview','interviewlive','','primary')+action('Offline question bank','interviewstart')+'</div><p class="muted">Live mode uses up to ten AI requests. Offline mode uses the curated question bank.</p></article>';
+ if(s.index===s.ids.length)return head+'<article class="card interview-card"><h2>Interview complete</h2><p>You reached the end of this 10-question practice session. Answers are saved as practice evidence; no interview grade is assigned.</p><div class="actions">'+action('Start live interview','interviewlive','','primary')+action('Another offline interview','interviewstart')+btn('Back to home','home')+'</div></article>';
  const q=interviewQuestion(s.ids[s.index]);
- return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag">Question '+(s.index+1)+' of '+s.ids.length+'</span><span class="muted">'+esc(q[1])+'</span></div>'+progress(percent(s.index,s.ids.length))+'<h2 class="interview-question">'+esc(q[2])+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(typeof s.draft==='string'?s.draft:'')+'</textarea><div class="actions">'+action(s.index===s.ids.length-1?'Finish interview':'Next question','interviewnext','','primary')+action('Skip question','interviewskip')+'</div><p class="muted">Your answers are saved on this device. No model answers or AI assistance are shown during the interview.</p></article>';
+ return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag">Offline · Question '+(s.index+1)+' of '+s.ids.length+'</span><span class="muted">'+esc(q[1])+'</span></div>'+progress(percent(s.index,s.ids.length))+'<h2 class="interview-question">'+esc(q[2])+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(typeof s.draft==='string'?s.draft:'')+'</textarea><div class="actions">'+action(s.index===s.ids.length-1?'Finish interview':'Next question','interviewnext','','primary')+action('Skip question','interviewskip')+'</div><p class="muted">Your answers are saved on this device. Offline question bank — not live AI. No model answers or AI assistance are shown during the interview.</p></article>';
 }
-root.addEventListener('input',e=>{if(e.target.id==='interviewAnswer'){const s=interviewSession();if(s&&s.index<s.ids.length){s.draft=e.target.value.slice(0,4000);save()}}});
+root.addEventListener('input',e=>{if(e.target.id==='interviewAnswer'){const live=state.interviewActive==='live',s=live?liveSession():interviewSession();if(s&&s.index<(live?INTERVIEW_LENGTH:s.ids.length)){s.draft=e.target.value.slice(0,4000);save()}}});
 // Add real project evidence to existing reporting surfaces.
 skills=function(){return legacy.skills()+`<article class="card" style="margin-top:18px"><h2>Project engineering evidence</h2><p style="margin:8px 0">Separate objective checks from unverified written evidence. No hiring or personality score is inferred.</p>${PROJECTS.map(p=>{const r=state.repos[p.id],v=r?.reviews?.at(-1);return `<div class="ticket"><div><strong>${esc(p.name)}</strong><p>${v?`${v.passed}/6 regression checks · ${v.decision?'Correct':'Incorrect'} engineering decision · ${v.assisted?'Assistance recorded':'No in-app assistance recorded'}`:'No review evidence yet'}</p></div>${action('Open evidence','repo',p.id)}</div>`}).join('')}<div class="note">Incident ${state.incident.closed?'closed':'not closed'} · ${interviewCount()} interview responses · ${state.standups.length} standups. Human review is needed for reasoning, maintainability, communication and responsibility.</div></article>`};
 portfolio=function(){return legacy.portfolio()+`<article class="card" style="margin-top:18px"><div class="sectionhead"><h2>Project and operations portfolio</h2>${action('Export workplace evidence','exportwork','','primary')}</div><p>Exports contain synthetic project evidence, test outcomes, snapshots, incident report and interview responses. They are not verified employment credentials.</p>${PROJECTS.map(p=>`<div class="ticket"><div><strong>${esc(p.name)}</strong><p>${repoDone(p)?'Practice review passed':'Not completed'}</p></div>${action('View repository','repo',p.id)}</div>`).join('')}</article>`};
@@ -88,7 +141,10 @@ case 'inspect':if(!i.closed&&Object.hasOwn(INCIDENT_EVIDENCE,val)&&!i.inspected.
 case 'mitigate':if(i.closed)break;i.verified=false;if(val==='rollback'){if(i.inspected.length<3){toast('Inspect logs, metrics and release changes first.');return}i.fixed=true;i.actions.push('Rollback to release 1.7; leaked handles released. Recovery begins.')}else if(val==='restart'){i.fixed=false;i.actions.push('Restart temporarily clears connections, but the leak returns.')}else{i.fixed=false;i.actions.push('CPU increased; database pool is still exhausted.')}persistEvent('Incident action',val);break;
 case 'verify':if(i.closed)break;i.verified=i.fixed;i.actions.push(i.fixed?'Recovery checks passed: connections and latency normal.':'Recovery checks failed: pool saturation persists.');persistEvent('Incident verification',i.fixed?'Passed':'Failed');break;
 case 'closeincident':if(i.closed)break;if(i.inspected.length!==3||!i.fixed||!i.verified||i.report.trim().length<60){toast('Inspect all evidence, mitigate, verify recovery and write a report (60+ characters).');return}i.closed=true;persistEvent('Incident closed','INC-0042');break;
-case 'interviewstart':startInterview();break;
+case 'interviewlive':liveStart();break;
+case 'interviewretry':generateInterviewQuestion();break;
+case 'interviewlivenext':case 'interviewliveskip':liveAdvance(cmd==='interviewliveskip');break;
+case 'interviewstart':if(!interviewBusy){if(state.interviewActive!=='live'||confirm('Switch to the offline question bank? Your saved live answers will be kept.'))startInterview();}break;
 case 'interviewnext':case 'interviewskip':{const s=interviewSession();if(!s||s.index>=s.ids.length)break;const q=interviewQuestion(s.ids[s.index]);if(cmd==='interviewnext'){const answer=$('#interviewAnswer').value.trim();if(!answer){toast('Enter an answer or skip the question.');return}if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};state.interview[q[0]]={question:q[2],topic:q[1],answer:answer.slice(0,4000),at:new Date().toISOString()};}s.index++;s.draft='';persistEvent(cmd==='interviewnext'?'Interview response saved':'Interview question skipped',q[0]);break}
 }});
 render('home');

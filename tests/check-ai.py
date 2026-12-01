@@ -42,4 +42,17 @@ with tempfile.TemporaryDirectory() as temp:
     for i in range(5):assert json.loads(post(student,payload,csrf))['answer']=='Inspect a failing regression check.'
     reject(lambda:post(student,payload,csrf),429)
  finally:server.shutdown()
+# Direct interview adapter tests with mock provider.
+with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only-key'}):
+ ai_service.per.clear();ai_service.all_calls.clear()
+ payload={'mode':'interview_question','role':'DK','trainingMode':'workplace','question':'Generate next question','context':{'number':2,'previousQuestions':['What is a stack?'],'recentAnswers':[{'question':'What is a stack?','answer':'LIFO'}]},'consent':True}
+ class InterviewResponse(FakeResponse):
+  def read(self,n):return json.dumps({'status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':json.dumps({'question':'When would you choose a queue?','topic':'Data structures','difficulty':'intermediate'})}]}]}).encode()
+ class InterviewProvider:
+  def open(self,req,timeout):
+   data=json.loads(req.data);assert 'exactly ONE' in data['instructions'];assert 'LIFO' in data['input'];return InterviewResponse()
+ with patch.object(ai_service.urllib.request,'build_opener',return_value=InterviewProvider()):
+  answer=ai_service.ask(999,payload);assert answer['question']=='When would you choose a queue?' and 'answer' not in answer
+  try:ai_service.ask(999,{**payload,'context':{**payload['context'],'previousQuestions':['When would you choose a queue?']}});raise AssertionError('Expected repeat rejection')
+  except ai_service.AIError as exc:assert exc.status==502
 print('PASS: authenticated AI endpoints, no-key fallback, consent, CSRF, role/origin checks, worker CSP, mocked provider contract and rate limit.')
