@@ -25,5 +25,24 @@ with sync_playwright() as p:
     page.locator('[data-view="incident"]').click()
     for k in ['logs','metrics','changes']:page.locator(f'[data-work="inspect"][data-val="{k}"]').click()
     page.locator('[data-work="mitigate"][data-val="rollback"]').click();page.locator('[data-work="verify"]').click();page.locator('#incidentReport').fill('A leaked handle exhausted the pool after deployment. Rolled back and verified recovery. Add lifecycle tests and alerts.');page.locator('[data-work="closeincident"]').click();assert page.get_by_text('Incident closed',exact=True).count()
+    page.locator('[data-view="interview"]').click()
+    page.locator('[data-work="interviewstart"]').click()
+    assert page.get_by_text('Question 1 of 10',exact=True).count()==1
+    assert page.locator('.interview-question').count()==1 and page.locator('.ai-shortcut').count()==0
+    page.locator('[data-work="interviewnext"]').click()
+    assert page.get_by_text('Question 1 of 10',exact=True).count()==1
+    page.locator('#interviewAnswer').fill('A stack uses LIFO; a queue uses FIFO.')
+    page.locator('[data-work="interviewnext"]').click()
+    assert page.get_by_text('Question 2 of 10',exact=True).count()==1
+    assert page.evaluate('state.interview.cs01.answer.includes("LIFO")')
+    page.locator('#interviewAnswer').fill('My draft response')
+    page.locator('[data-view="home"]').click();page.locator('[data-view="interview"]').click()
+    assert page.locator('#interviewAnswer').input_value()=='My draft response'
+    for _ in range(9):page.locator('[data-work="interviewskip"]').click()
+    assert page.get_by_text('Interview complete',exact=True).count()==1
+    assert page.evaluate('interviewCount()===1')
+    page.locator('[data-work="interviewstart"]').click()
+    assert page.get_by_text('Question 1 of 10',exact=True).count()==1
+    assert page.evaluate('state.interviewSession.ids[0]==="cs06"')
     assert page.evaluate('JSON.parse(localStorage.getItem(KEY)).repos.campusflow.reviews[0].complete');assert not errors,errors
     b.close();print('PASS: navigation, browser Worker, starter failure, repair, preview, review, incident, mocked storage.')

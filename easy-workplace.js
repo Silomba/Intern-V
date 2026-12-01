@@ -2,7 +2,7 @@
 // A simpler entry point; all original engineering tools remain available.
 (()=>{
  const original=render;
- const names={home:'Home',roadmap:'Learn',workspace:'My assignment',projects:'Projects',repo:'Project workspace',ai:'ELI mentor',skills:'My progress',backlog:'All assignments',inbox:'Messages',sprint:'Sprint planning',incident:'Incident lab',team:'Team & standups',library:'Handbook',portfolio:'Portfolio',settings:'Settings',interview:'Interview practice'};
+ const names={home:'Home',roadmap:'Learn',workspace:'My assignment',projects:'Projects',repo:'Project workspace',ai:'ELI mentor',skills:'My progress',backlog:'All assignments',inbox:'Messages',sprint:'Sprint planning',incident:'Incident lab',team:'Team & standups',library:'Handbook',portfolio:'Portfolio',settings:'Settings',interview:'Technical interview'};
  const more=new Set(['backlog','inbox','sprint','incident','team','library','portfolio','interview']);
  const nav=(label,target,extra='')=>'<button class="btn '+extra+'" data-go="'+target+'">'+label+'</button>';
  function homeScreen(){
@@ -16,7 +16,7 @@
     ['Meet ELI','Your virtual senior engineer. Get guidance on the work you are doing.','ai','Ask ELI'],
     ['View progress','See skills, practice scores and completed work.','skills','View progress']
    ].map(([title,desc,target,label])=>'<article class="card simple-choice"><h3>'+title+'</h3><p>'+desc+'</p>'+nav(label,target)+'</article>').join('')+'</div></section>'+
-   '<details class="card simple-details"><summary>Explore the full workplace</summary><p>Use these optional tools when you are ready for more realistic workplace practice.</p><div class="actions">'+[['All assignments','backlog'],['Messages & mentor','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Interview practice','interview'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+
+   '<details class="card simple-details"><summary>Explore the full workplace</summary><p>Use these optional tools when you are ready for more realistic workplace practice.</p><div class="actions">'+[['All assignments','backlog'],['Messages & mentor','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Technical interview','interview'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+
    '<section class="card simple-help"><h2>Save and share your work</h2><p>Practice progress is stored in this browser. Export your portfolio or back up your workspace to your account before changing devices.</p><div class="actions">'+nav('Portfolio','portfolio')+nav('Settings & backups','settings')+(window.CWE_ACCOUNT?nav('ELI reviews','reviews'):'')+'</div></section>';
  }
  render=function(next=view){original(next);if(view==='home'){root.innerHTML=homeScreen();if(!storageOK)root.insertAdjacentHTML('afterbegin','<div class="callout">Browser storage is unavailable. Export your work before leaving.</div>');}
