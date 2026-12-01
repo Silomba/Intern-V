@@ -25,5 +25,16 @@
   if(view==='workspace'||view==='repo')root.insertAdjacentHTML('afterbegin','<div class="simple-workflow" aria-label="Suggested workflow"><strong>How to complete this task</strong><span>1. Read the brief</span><span>2. Edit or answer</span><span>3. Run checks</span><span>4. Submit or review</span></div>');
   const active=view==='repo'?'projects':view==='workspace'?'roadmap':view;document.querySelectorAll('.mobile-tabs [data-go]').forEach(b=>{b.classList.toggle('active',b.dataset.go===active);if(b.dataset.go===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  };
- render(view);
+ // Keep the compact header and mobile navigation in sync with the existing app.
+ const sidebar=$('#sidebar'), menu=$('#menu'), scrim=$('#navScrim'), account=$('#headerAccount');
+ function syncMenu(){const open=sidebar.classList.contains('open')&&window.matchMedia('(max-width:760px)').matches;menu.setAttribute('aria-expanded',String(open));scrim.hidden=!open;}
+ const closeMenu=()=>{sidebar.classList.remove('open');syncMenu();};
+ new MutationObserver(syncMenu).observe(sidebar,{attributes:true,attributeFilter:['class']});
+ scrim.addEventListener('click',()=>{closeMenu();menu.focus();});
+ menu.addEventListener('click',()=>{account.open=false;});
+ window.addEventListener('resize',()=>{if(!window.matchMedia('(max-width:760px)').matches)closeMenu();});
+ document.addEventListener('click',e=>{if(account.open&&!account.contains(e.target))account.open=false;if(account.contains(e.target)&&e.target.closest('button'))account.open=false;});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(account.open){account.open=false;account.querySelector('summary').focus();}else if(sidebar.classList.contains('open')){closeMenu();menu.focus();}}});
+ if(window.CWE_ACCOUNT){$('#headerReviews').hidden=false;$('#headerSignOut').hidden=false;$('#headerSignOut').addEventListener('click',()=>$('#workplaceLogout').click());}
+ render(view);syncMenu();
 })();

@@ -15,6 +15,7 @@ with sync_playwright() as p:
     for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js']:page.add_script_tag(content=(root/js).read_text())
     page.locator('#moreNav summary').click()
     assert 'Welcome,' in page.locator('h1').inner_text()
+    page.locator('#headerAccount summary').click();assert page.locator('#headerAccount').evaluate('(el)=>el.open');page.keyboard.press('Escape');assert not page.locator('#headerAccount').evaluate('(el)=>el.open')
     for v in ['inbox','roadmap','projects','backlog','workspace','sprint','incident','team','skills','library','portfolio','settings','home']:
         page.locator(f'[data-view="{v}"]').click();assert page.locator('h1').count()==1,v
     page.locator('[data-view="projects"]').click();page.locator('[data-work="repo"][data-val="campusflow"]').click();page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests!==null');assert page.evaluate('R(P(state.repo)).tests.some(t=>!t.pass)')

@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request('/portal.py')[0]==404
     assert request('/workplace')[0]==303
     assert request('/portal')[0]==200
+    assert b'portal-brand' in request('/portal')[2]
+    assert b'CodeWithEli / Review portal' not in request('/portal')[2]
     assert request('/portal')[1]['Referrer-Policy']=='same-origin'
     assert request('/register','POST',form={'username':'blocked','name':'Blocked','password':'TestingPassword123!','email':'blocked@example.test'},org='null')[0]==403
     assert request('/register','POST',form={'username':'blocked','name':'Blocked','password':'TestingPassword123!','email':'blocked@example.test'},org='https://evil.example')[0]==403
