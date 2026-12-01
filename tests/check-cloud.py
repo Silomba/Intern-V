@@ -14,12 +14,13 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ.pop('RESEND_API_KEY',None);os.environ.pop('CWE_EMAIL_FROM',None)
     app=validator(cloud.make_app('https://beta.example.test'))
     origin='https://beta.example.test';host='beta.example.test'
-    def request(path,method='GET',form=None,body=None,cookie='',csrf='',org=origin,hostname=host):
+    def request(path,method='GET',form=None,body=None,cookie='',csrf='',org=origin,hostname=host,backup_version=None):
         env={};setup_testing_defaults(env);p=urllib.parse.urlsplit(path)
         if form is not None:raw=urllib.parse.urlencode(form).encode();kind='application/x-www-form-urlencoded'
         elif body is not None:raw=json.dumps(body).encode();kind='application/json'
         else:raw=b'';kind=''
         env.update(PATH_INFO=p.path,QUERY_STRING=p.query,REQUEST_METHOD=method,HTTP_HOST=hostname,HTTP_COOKIE=cookie,HTTP_ORIGIN=org,HTTP_X_CWE_CSRF=csrf,CONTENT_LENGTH=str(len(raw)),CONTENT_TYPE=kind,**{'wsgi.input':io.BytesIO(raw),'wsgi.url_scheme':'https'})
+        if backup_version is not None:env['HTTP_X_CWE_BACKUP_VERSION']=backup_version
         out=[]
         it=app(env,lambda status,headers,exc_info=None:out.extend([int(status.split()[0]),dict(headers)]))
         try:data=b''.join(it)
@@ -57,6 +58,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads(request('/api/backup',cookie=b)[2])['snapshot'] is None
     assert request('/api/backup')[0]==403
     assert request('/api/backup','POST',body={'bad':True},cookie=a,csrf=ac)[0]==400
+    ver=json.loads(request('/api/backup',cookie=a)[2])['updated']
+    assert request('/api/backup','POST',body=snapshot,cookie=a,csrf=ac,backup_version='none')[0]==409
+    status,_,payload=request('/api/backup','POST',body=snapshot,cookie=a,csrf=ac,backup_version=str(ver))
+    assert status==200 and json.loads(payload)['updated']>ver
+    assert request('/api/backup','POST',body=snapshot,cookie=a,csrf=ac,backup_version=str(ver))[0]==409
     for i in range(3):assert portal.reserve_limit('test',3600,3)
     assert not portal.reserve_limit('test',3600,3)
     with portal.connect() as conn:
@@ -71,6 +77,7 @@ with tempfile.TemporaryDirectory() as tmp:
     b,bc=login('bob')
     # Mock the email delivery, never send to real addresses.
     os.environ['RESEND_API_KEY']='mock';os.environ['CWE_EMAIL_FROM']='mock@example.test'
+    assert request('/workplace',cookie=a)[0]==303
     delivered={}
     registration.deliver=lambda email,code:delivered.update({email:code}) or True
     assert register('charlie','charlie@example.test')[0]==200

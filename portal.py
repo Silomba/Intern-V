@@ -185,8 +185,18 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data,dict) or not isinstance(data.get('records'),dict) or not isinstance(data.get('repos'),dict) or not isinstance(data.get('name'),str) or not isinstance(data.get('events'),list):raise ValueError()
             if not reserve_limit('backup:'+str(u['id']),60,6):return self.json_reply(429,{'error':'Backup limit reached.'})
             now=int(time.time())
-            with connect() as c:c.execute('INSERT INTO backups(user_id,data,updated) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,updated=excluded.updated',(u['id'],raw,now))
-            return self.json_reply(200,{'updated':now})
+            expected=self.headers.get('X-CWE-Backup-Version')
+            with connect() as c:
+                if expected=='none':
+                    row=c.execute('INSERT INTO backups(user_id,data,updated) VALUES(?,?,?) ON CONFLICT(user_id) DO NOTHING RETURNING updated',(u['id'],raw,now)).fetchone()
+                elif expected is not None:
+                    if not re.fullmatch(r'[0-9]{1,12}',expected):return self.json_reply(400,{'error':'Invalid backup version.'})
+                    old=int(expected)
+                    row=c.execute('UPDATE backups SET data=?,updated=? WHERE user_id=? AND updated=? RETURNING updated',(raw,max(now,old+1),u['id'],old)).fetchone()
+                else:
+                    row=c.execute('INSERT INTO backups(user_id,data,updated) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,updated=CASE WHEN backups.updated>=excluded.updated THEN backups.updated+1 ELSE excluded.updated END RETURNING updated',(u['id'],raw,now)).fetchone()
+            if not row:return self.json_reply(409,{'error':'A newer cloud backup exists. Restore it or choose a manual backup.'})
+            return self.json_reply(200,{'updated':row['updated']})
         except (ValueError,TypeError,RecursionError):return self.json_reply(400,{'error':'Invalid workspace snapshot.'})
     def ai_post(self):
         u=self.user()

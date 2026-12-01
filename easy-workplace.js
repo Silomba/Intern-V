@@ -23,7 +23,7 @@
   const crumb=$('#crumb');if(crumb&&names[view])crumb.textContent=names[view];
   if(more.has(view))document.getElementById('moreNav').open=true;
   if(view==='workspace'||view==='repo')root.insertAdjacentHTML('afterbegin','<div class="simple-workflow" aria-label="Suggested workflow"><strong>How to complete this task</strong><span>1. Read the brief</span><span>2. Edit or answer</span><span>3. Run checks</span><span>4. Submit or review</span></div>');
-  const active=view==='repo'?'projects':view==='workspace'?'roadmap':view;document.querySelectorAll('.mobile-tabs [data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===active);if(b.dataset.view===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  const active=view==='repo'?'projects':view==='workspace'?'roadmap':view;document.querySelectorAll('.mobile-tabs [data-go]').forEach(b=>{b.classList.toggle('active',b.dataset.go===active);if(b.dataset.go===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  };
  render(view);
 })();
