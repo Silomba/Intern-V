@@ -212,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 data['criteria']=criteria
             raw=json.dumps(data,ensure_ascii=False,sort_keys=True)
             if len(raw.encode())>2*1024*1024:return self.json_reply(413,{'error':'Submission must be under 2 MiB.'})
-            if CLOUD and not reserve_limit('review-submit:'+str(u['id']),60,5):return self.json_reply(429,{'error':'Please wait before submitting again.'})
+            if CLOUD and not reserve_limit(('eli-review:' if eli else 'review-submit:')+str(u['id']),60,5):return self.json_reply(429,{'error':'Please wait before submitting again.'})
             with connect() as c:
                 if CLOUD:c.execute('SELECT id FROM users WHERE id=?'+(' FOR UPDATE' if DATABASE_URL else ''),(u['id'],)).fetchone()
                 if c.execute('SELECT count(*) AS n FROM evidence WHERE user_id=?',(u['id'],)).fetchone()['n']>=30:return self.json_reply(409,{'error':'Submission limit reached. Contact your mentor.'})

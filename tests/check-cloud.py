@@ -66,6 +66,26 @@ with tempfile.TemporaryDirectory() as tmp:
     items=json.loads(request('/api/reviews',cookie=a)[2])['items']
     assert items[0]['feedback'][0]['mentor']=='ELI' and items[0]['feedback'][0]['source']=='local'
     assert 'not a live AI review' in items[0]['feedback'][0]['text']
+    assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf=ac)[0]==409
+    # Mock live provider. No external request or billing.
+    original_configured=portal.ai_service.configured
+    original_ask=portal.ai_service.ask
+    try:
+        portal.ai_service.configured=lambda:True
+        portal.ai_service.ask=lambda uid,data:{'answer':'ELI: add a boundary test.','incomplete':False}
+        live_payload={**eli_payload,'title':'Mock live review','liveConsent':True}
+        assert request('/api/mentor/review','POST',body=live_payload,cookie=a,csrf=ac)[0]==201
+        saved=json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]
+        assert saved['source']=='live' and 'boundary test' in saved['text']
+        def quota_error(uid,data):raise portal.ai_service.AIError('Mock provider quota exhausted.',429)
+        portal.ai_service.ask=quota_error
+        fallback={**live_payload,'title':'Mock quota fallback'}
+        status,_,reply=request('/api/mentor/review','POST',body=fallback,cookie=a,csrf=ac)
+        assert status==201 and 'quota' in json.loads(reply)['notice']
+        assert json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]['source']=='local'
+    finally:
+        portal.ai_service.configured=original_configured
+        portal.ai_service.ask=original_ask
     assert json.loads(request('/api/reviews',cookie=b)[2])['items']==[]
     assert 'unsafe-eval' not in request('/workplace',cookie=a)[1]['Content-Security-Policy']
     assert "connect-src 'none'" in request('/runner.js')[1]['Content-Security-Policy']
