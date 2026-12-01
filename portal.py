@@ -19,7 +19,7 @@ if DATABASE_URL:
 ROOT=Path(__file__).resolve().parent
 DB=Path.home()/'.codewitheli'/'portal.sqlite3'
 MAX=3*1024*1024
-STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css'}
+STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js'}
 E=lambda s:html.escape(str(s),quote=True)
 class PgConnection:
     def __init__(self,c):self.c=c
@@ -99,10 +99,12 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/','/portal'):
             if not u:
                 signin=form('/login',field('username','Username',maxlength=32)+field('password','Password','password',128),button='Sign in');register=form('/register',field('username','Username',maxlength=32)+field('name','Full name')+(field('email','Email address','email',254) if CLOUD else '')+field('password','Password (12+ characters)','password',128)+(registration.HONEYPOT if CLOUD else ''),button='Create student account').replace('id="username"','id="register_username"').replace('for="username"','for="register_username"').replace('id="password"','id="register_password"').replace('for="password"','for="register_password"');return self.reply(200,layout('Engineering workplace accounts',f'<div class="hero" style="margin-bottom:20px"><div><div class="eyebrow">VIRTUAL SOFTWARE ENGINEERING INTERNSHIP</div><h1>Start your virtual software engineering internship.</h1><p>Learn through practical assignments, repair existing projects and track your skills at your own pace. No invitation required. This is training, not employment.</p></div><div class="hero-graphic"><div class="line"><span>Engineering rotations</span><span>12 weeks</span></div><div class="line"><span>Projects</span><span>5 runnable services</span></div></div></div><div class="grid2"><article class="card"><h2>Sign in</h2>{signin}{self.google_button() if CLOUD else ""}</article><article class="card"><h2>New student? Create an account</h2>{register}</article></div>{self.email_controls() if CLOUD else ""}<div class="note">Mentor accounts are created by the administrator. Use only synthetic training evidence. Your email is used for account administration and verification.</div>'))
+            if u['role']=='student':return self.redirect('/workplace')
             return self.reply(200,layout('Welcome, '+u['name'],self.dashboard(u),u))
         if path=='/workplace':
             if not u or u['role']!='student':return self.redirect()
             return self.reply(200,(ROOT/'index.html').read_text().replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'").replace(" 'unsafe-eval' blob:","") if CLOUD else (ROOT/'index.html').read_text().replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'"))
+        if path=='/api/reviews':return self.student_reviews(u)
         if path=='/api/backup' and CLOUD:
             if not u or u['role']!='student':return self.json_reply(403,{'error':'Student login required.'})
             with connect() as c:r=c.execute('SELECT data,updated FROM backups WHERE user_id=?',(u['id'],)).fetchone()
@@ -127,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
         return '<div class="actions"><a class="btn" href="/auth/google/start">Continue with Google</a></div><p class="muted">New Google students use their verified Google email. Existing accounts keep their password login.</p>'
     def google_auth(self,path,u):
         if not google_signin.ready():return self.error_page('Google Sign-In is not configured.',503)
-        if u:return self.redirect()
+        if u:return self.redirect('/workplace' if u['role']=='student' else '/portal')
         if path=='/auth/google/start':
             if not reserve_limit('google-start',60,60):return self.error_page('Sign-in limit reached. Try later.',429)
             url,state=google_signin.begin(connect,ORIGIN)
@@ -147,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
         except google_signin.OAuthError as exc:return self.error_page(str(exc),403)
         except INTEGRITY:return self.error_page('An account already exists. Return to the portal and sign in again.',409)
         except (ValueError,TypeError):return self.error_page('Invalid Google response.',400)
-        return self.reply(200,layout('Google sign-in complete','<article class="card"><p>Your student account is ready.</p><a href="/portal" class="btn primary">Continue to Intern-V</a></article>'),headers={'Set-Cookie':'cwe_session='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'})
+        return self.reply(200,layout('Google sign-in complete','<article class="card"><p>Your student account is ready.</p><a href="/workplace" id="googleContinue" class="btn primary">Continue to Intern-V</a></article>'),headers={'Set-Cookie':'cwe_session='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'})
     def email_controls(self):
         if not registration.mail_ready():
             return '<div class="note">Email delivery is not configured yet. You can register now, but your email remains unverified.</div>'
@@ -173,6 +175,37 @@ class Handler(BaseHTTPRequestHandler):
             cards.append(f'<article class="card"><div class="sectionhead"><div><h2>{E(r["label"])}</h2><p>{E(r["student"])} · {E(r["created"])}</p></div><a class="btn" href="/download?id={r["id"]}">Download JSON</a></div>{feedback}{reviewform}</article>')
         return intro+'<h2 style="margin:20px 0 12px">Submitted work</h2><div class="stack">'+(''.join(cards) or '<article class="card"><p>No submissions yet.</p></article>')+'</div>'
     def json_reply(self,status,data):return self.reply(status,json.dumps(data),'application/json; charset=utf-8')
+    def student_reviews(self,u):
+        if not u or u['role']!='student':return self.json_reply(403,{'error':'Student login required.'})
+        with connect() as c:
+            rows=c.execute('SELECT id,label,created FROM evidence WHERE user_id=? ORDER BY id DESC LIMIT 30',(u['id'],)).fetchall()
+            items=[]
+            for row in rows:
+                feedback=c.execute('SELECT reviews.feedback,reviews.created,users.name AS mentor FROM reviews JOIN users ON users.id=reviews.mentor_id WHERE evidence_id=? ORDER BY reviews.id DESC LIMIT 20',(row['id'],)).fetchall()
+                items.append({'id':row['id'],'title':row['label'],'created':str(row['created']),'feedback':[{'text':x['feedback'],'mentor':x['mentor'],'created':str(x['created'])} for x in feedback]})
+        return self.json_reply(200,{'items':items,'csrf':u['csrf']})
+    def review_submit(self):
+        u=self.user()
+        if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
+        if self.headers.get_content_type()!='application/json':return self.json_reply(415,{'error':'JSON required.'})
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=2*1024*1024:return self.json_reply(413,{'error':'Submission must be under 2 MiB.'})
+            body=json.loads(self.rfile.read(n).decode())
+            if not isinstance(body,dict):raise ValueError()
+            title=body.get('title'); kind=body.get('kind'); work_id=body.get('workId'); snapshot=body.get('snapshot'); comment=body.get('comment','')
+            if not isinstance(title,str) or not 1<=len(title.strip())<=60 or kind not in ('assignment','project') or not isinstance(work_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}',work_id) or not isinstance(snapshot,dict) or snapshot.get('complete') is not True or not isinstance(comment,str) or len(comment)>2000:raise ValueError()
+            data={'format':'Unverified student-supplied practice evidence','kind':kind,'workId':work_id,'title':title.strip(),'snapshot':snapshot,'comment':comment}
+            raw=json.dumps(data,ensure_ascii=False)
+            if len(raw.encode())>2*1024*1024:return self.json_reply(413,{'error':'Submission must be under 2 MiB.'})
+            if CLOUD and not reserve_limit('review-submit:'+str(u['id']),60,5):return self.json_reply(429,{'error':'Please wait before submitting again.'})
+            with connect() as c:
+                if CLOUD:c.execute('SELECT id FROM users WHERE id=?'+(' FOR UPDATE' if DATABASE_URL else ''),(u['id'],)).fetchone()
+                if c.execute('SELECT count(*) AS n FROM evidence WHERE user_id=?',(u['id'],)).fetchone()['n']>=30:return self.json_reply(409,{'error':'Submission limit reached. Contact your mentor.'})
+                if c.execute('SELECT id FROM evidence WHERE user_id=? AND data=?',(u['id'],raw)).fetchone():return self.json_reply(409,{'error':'This exact work has already been submitted.'})
+                row=c.execute('INSERT INTO evidence(user_id,label,data) VALUES(?,?,?) RETURNING id',(u['id'],title.strip(),raw)).fetchone()
+            return self.json_reply(201,{'id':row['id']})
+        except (ValueError,TypeError,RecursionError,UnicodeError):return self.json_reply(400,{'error':'Choose a completed assignment or project and check your comments.'})
     def backup_post(self):
         u=self.user()
         if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
@@ -217,6 +250,7 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get('Origin','');expected=ORIGIN if CLOUD else 'http://'+self.headers.get('Host','')
         if origin!=expected:return self.error_page('Invalid form origin.',403)
         if urlparse(self.path).path=='/api/ai/ask':return self.ai_post()
+        if urlparse(self.path).path=='/api/reviews':return self.review_submit()
         if CLOUD and urlparse(self.path).path=='/api/backup':return self.backup_post()
         if self.headers.get_content_type()!='application/x-www-form-urlencoded':return self.error_page('Unsupported form encoding.',415)
         try:n=int(self.headers.get('Content-Length','0'))
@@ -268,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
                     profile=c.execute('SELECT email_verified FROM account_profiles WHERE user_id=?',(row['id'],)).fetchone()
                     if CLOUD and registration.mail_ready() and profile and not profile['email_verified']:return self.error_page('Verify your email before signing in. Use the verification form on the portal.',403)
                     token=secrets.token_urlsafe(32);c.execute('DELETE FROM sessions WHERE expires<=? OR token=?',(int(time.time()),self.token()));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(token,row['id'],secrets.token_urlsafe(32),int(time.time())+8*3600))
-                return self.redirect(cookie=f'cwe_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
+                return self.redirect('/workplace' if row['role']=='student' else '/portal',cookie=f'cwe_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
             if not u or not hmac.compare_digest(f.get('csrf',''),u['csrf']):return self.error_page('Invalid or expired session.',403)
             if path=='/logout':
                 with connect() as c:c.execute('DELETE FROM sessions WHERE token=?',(self.token(),))

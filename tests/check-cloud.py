@@ -44,10 +44,19 @@ with tempfile.TemporaryDirectory() as tmp:
     portal.add_user('admin','Admin','TestingPassword123!','admin')
     def login(name):
         status,h,_=request('/login','POST',form={'username':name,'password':'TestingPassword123!'})
-        assert status==303 and 'Secure' in h['Set-Cookie'] and 'HttpOnly' in h['Set-Cookie']
+        assert status==303 and h['Location']=='/workplace' and 'Secure' in h['Set-Cookie'] and 'HttpOnly' in h['Set-Cookie']
         cookie=h['Set-Cookie'].split(';')[0];data=json.loads(request('/api/ai/status',cookie=cookie)[2]);return cookie,data['csrf']
     a,ac=login('alice');b,bc=login('bob')
     assert request('/workplace',cookie=a)[0]==200
+    assert request('/portal',cookie=a)[1]['Location']=='/workplace'
+    assert request('/api/reviews')[0]==403
+    payload={'kind':'assignment','workId':'ENG-101','title':'Test evidence','snapshot':{'complete':True,'notes':'Synthetic review'},'comment':'Please review'}
+    assert request('/api/reviews','POST',body=payload,cookie=a,csrf='wrong')[0]==403
+    assert request('/api/reviews','POST',body={**payload,'snapshot':{'complete':False}},cookie=a,csrf=ac)[0]==400
+    assert request('/api/reviews','POST',body=payload,cookie=a,csrf=ac)[0]==201
+    assert request('/api/reviews','POST',body=payload,cookie=a,csrf=ac)[0]==409
+    assert len(json.loads(request('/api/reviews',cookie=a)[2])['items'])==1
+    assert json.loads(request('/api/reviews',cookie=b)[2])['items']==[]
     assert 'unsafe-eval' not in request('/workplace',cookie=a)[1]['Content-Security-Policy']
     assert "connect-src 'none'" in request('/runner.js')[1]['Content-Security-Policy']
     snapshot={'name':'Alice','records':{},'repos':{},'events':[]}
@@ -69,6 +78,12 @@ with tempfile.TemporaryDirectory() as tmp:
         admin_id=conn.execute('SELECT id FROM users WHERE username=?',('admin',)).fetchone()['id']
         conn.execute('INSERT INTO sessions VALUES(?,?,?,?)',('admin-test',admin_id,'admin-csrf',9999999999))
     admin_cookie='cwe_session=admin-test'
+    assert request('/portal',cookie=admin_cookie)[0]==200
+    assert request('/api/reviews',cookie=admin_cookie)[0]==403
+    rid=json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['id']
+    assert request('/review','POST',form={'csrf':'admin-csrf','id':rid,'feedback':'Check edge cases.'},cookie=admin_cookie)[0]==303
+    assert json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]['text']=='Check edge cases.'
+    assert request('/download?id='+str(rid),cookie=b)[0]==403
     assert request('/account-state','POST',form={'target':'bob','action':'suspend','csrf':bc},cookie=b)[0]==403
     assert request('/account-state','POST',form={'target':'bob','action':'suspend','csrf':'admin-csrf'},cookie=admin_cookie)[0]==303
     assert request('/workplace',cookie=b)[0]==303

@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         query=urllib.parse.parse_qs(urllib.parse.urlsplit(h['Location']).query);assert query['code_challenge_method']==['S256']
         return google_signin.CALLBACK+'?'+urllib.parse.urlencode({'state':query['state'][0],'code':'fake-code'}),h['Set-Cookie'].split(';')[0]
     path,cookie=start();assert request(path,'')[0]==403
-    status,h,_=request(path,cookie);assert status==200 and 'Secure' in h['Set-Cookie']
+    status,h,body=request(path,cookie);assert status==200 and 'Secure' in h['Set-Cookie'] and b'id="googleContinue"' in body
     session=h['Set-Cookie'].split(';')[0];assert request('/workplace',session)[0]==200
     assert request(path,cookie)[0]==403
     path,cookie=start();assert request(path,cookie)[0]==200

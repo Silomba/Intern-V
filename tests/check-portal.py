@@ -18,10 +18,10 @@ with tempfile.TemporaryDirectory() as temp:
  a=browser();s=browser();o=browser();m=browser()
  admin=post(a,'/login',dict(username='admin',password='AdminTestPass123'));assert 'Create mentor account' in admin
  post(a,'/mentor',dict(csrf=csrf(admin),username='mentor',name='Mentor Test',password='MentorTestPass123'))
- student=post(s,'/login',dict(username='student',password='StudentTest123'));assert 'Open engineering workplace' in student;assert 'CWE_ACCOUNT' in get(s,'/account.js');assert 'projects.js' in get(s,'/workplace');assert 'onboarding.js' in get(s,'/workplace');assert 'openTour' in get(s,'/onboarding.js')
+ student=post(s,'/login',dict(username='student',password='StudentTest123'));assert 'my-reviews.js' in student;assert 'CWE_ACCOUNT' in get(s,'/account.js');assert 'projects.js' in get(s,'/workplace');assert 'onboarding.js' in get(s,'/workplace');assert 'openTour' in get(s,'/onboarding.js')
  denied(lambda:post(s,'/mentor',dict(csrf=csrf(student),username='bad',name='Bad',password='BadPassword123')))
  denied(lambda:post(s,'/submit',dict(csrf='invalid',label='Invalid',data='{}')))
- result=post(s,'/submit',dict(csrf=csrf(student),label='Test evidence',data='{"test":true}'));assert 'Test evidence' in result
+ student_csrf=__import__('json').loads(get(s,'/api/reviews'))['csrf'];result=post(s,'/submit',dict(csrf=student_csrf,label='Test evidence',data='{"test":true}'));assert 'Test evidence' in get(s,'/api/reviews')
  other=post(o,'/login',dict(username='other',password='OtherTestPass123'));assert 'Test evidence' not in other;denied(lambda:get(o,'/download?id=1'))
  mentor=post(m,'/login',dict(username='mentor',password='MentorTestPass123'));assert 'Test evidence' in mentor;assert get(m,'/download?id=1')=='{"test":true}'
- post(m,'/review',dict(csrf=csrf(mentor),id=1,feedback='Check regression coverage.'));assert 'Check regression coverage.' in get(s,'/portal');post(s,'/logout',dict(csrf=csrf(get(s,'/portal'))));assert 'Student registration' in get(s,'/portal');server.shutdown();print('PASS: account login, admin mentor creation, student submissions, mentor feedback, logout, CSRF and cross-student access checks.')
+ post(m,'/review',dict(csrf=csrf(mentor),id=1,feedback='Check regression coverage.'));assert 'Check regression coverage.' in get(s,'/api/reviews');post(s,'/logout',dict(csrf=student_csrf));assert 'Create student account' in get(s,'/portal');server.shutdown();print('PASS: account login, admin mentor creation, student submissions, mentor feedback, logout, CSRF and cross-student access checks.')
