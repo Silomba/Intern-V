@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request('/api/reviews','POST',body=payload,cookie=a,csrf=ac)[0]==409
     assert len(json.loads(request('/api/reviews',cookie=a)[2])['items'])==1
     assert json.loads(request('/api/reviews',cookie=b)[2])['items']==[]
-    eli_payload={**payload,'title':'ELI review test','trainingMode':'workplace','liveConsent':False,'criteria':['Check boundary inputs']}
+    eli_payload={**payload,'title':'ELI review test','snapshot':{**payload['snapshot'],'complete':False},'trainingMode':'workplace','liveConsent':False,'criteria':['Check boundary inputs']}
     assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf='wrong')[0]==403
     assert request('/api/mentor/review','POST',body={**eli_payload,'trainingMode':'assessment'},cookie=a,csrf=ac)[0]==403
     assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf=ac)[0]==201
@@ -88,11 +88,19 @@ with tempfile.TemporaryDirectory() as tmp:
         saved=json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]
         assert saved['source']=='live' and 'boundary test' in saved['text'] and saved['report']['findings'][0]['category']=='testing'
         def quota_error(uid,data):raise portal.ai_service.AIError('Mock provider quota exhausted.',429)
+        live_mock=portal.ai_service.ask
         portal.ai_service.ask=quota_error
         fallback={**live_payload,'title':'Mock quota fallback'}
         status,_,reply=request('/api/mentor/review','POST',body=fallback,cookie=a,csrf=ac)
         assert status==201 and 'quota' in json.loads(reply)['notice']
-        assert json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]['source']=='local'
+        offline=json.loads(request('/api/reviews',cookie=a)[2])['items'][0]
+        assert offline['feedback'][0]['source']=='local' and offline['retryLive']
+        retry={'retryId':offline['id'],'trainingMode':'workplace','liveConsent':True}
+        assert request('/api/mentor/review','POST',body=retry,cookie=b,csrf=bc)[0]==404
+        portal.ai_service.ask=live_mock
+        status,_,reply=request('/api/mentor/review','POST',body=retry,cookie=a,csrf=ac)
+        assert status==201 and json.loads(reply)['id']==offline['id']
+        assert json.loads(request('/api/reviews',cookie=a)[2])['items'][0]['feedback'][0]['source']=='live'
     finally:
         portal.ai_service.configured=original_configured
         portal.ai_service.ask=original_ask

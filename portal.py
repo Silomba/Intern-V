@@ -240,6 +240,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<n<=2*1024*1024:return self.json_reply(413,{'error':'Submission must be under 2 MiB.'})
             body=json.loads(self.rfile.read(n).decode())
             if not isinstance(body,dict):raise ValueError()
+            if eli and 'retryId' in body:
+                retry_id=body['retryId']
+                if type(retry_id) is not int or retry_id<1 or body.get('liveConsent') is not True or body.get('trainingMode') not in ('learning','workplace'):raise ValueError()
+                with connect() as c:
+                    stored=c.execute('SELECT evidence.data FROM evidence JOIN eli_reviews ON eli_reviews.evidence_id=evidence.id WHERE evidence.id=? AND evidence.user_id=? AND eli_reviews.source=?',(retry_id,u['id'],'local')).fetchone()
+                if not stored:return self.json_reply(404,{'error':'An offline review eligible for retry was not found.'})
+                old=json.loads(stored['data'])
+                if not isinstance(old,dict):raise ValueError()
+                body={**old,'liveConsent':True,'trainingMode':body['trainingMode']}
             title=body.get('title'); kind=body.get('kind'); work_id=body.get('workId'); snapshot=body.get('snapshot'); comment=body.get('comment','')
             if not isinstance(title,str) or not 1<=len(title.strip())<=60 or kind not in ('assignment','project') or not isinstance(work_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}',work_id) or not isinstance(snapshot,dict) or (type(snapshot.get('complete')) is not bool if eli else snapshot.get('complete') is not True) or not isinstance(comment,str) or len(comment)>2000:raise ValueError()
             data={'format':'Unverified student-supplied practice evidence','kind':kind,'workId':work_id,'title':title.strip(),'snapshot':snapshot,'comment':comment}
