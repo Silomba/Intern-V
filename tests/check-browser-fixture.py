@@ -11,10 +11,10 @@ with sync_playwright() as p:
     if exe:opts['executable_path']=exe
     b=p.chromium.launch(**opts);page=b.new_page(viewport={'width':1440,'height':900});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_content((root/'index.html').read_text().replace('<meta http-equiv="Content-Security-Policy"','<meta data-disabled="Content-Security-Policy"').replace('defer src=','data-unused='));page.evaluate("Object.defineProperty(window,'localStorage',{value:{_data:{},getItem(k){return this._data[k]||null},setItem(k,v){this._data[k]=v}}});window.scrollTo=()=>{}")
-    page.add_style_tag(content=(root/'styles.css').read_text())
-    for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js']:page.add_script_tag(content=(root/js).read_text())
-    page.locator('[data-tour=guest]').click();page.locator('[data-tour=skip]').click()
-    assert 'Good to see' in page.locator('h1').inner_text()
+    page.add_style_tag(content=(root/'styles.css').read_text()+'\n'+(root/'easy-workplace.css').read_text())
+    for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js']:page.add_script_tag(content=(root/js).read_text())
+    page.locator('#moreNav summary').click()
+    assert 'Welcome,' in page.locator('h1').inner_text()
     for v in ['inbox','roadmap','projects','backlog','workspace','sprint','incident','team','skills','library','portfolio','settings','home']:
         page.locator(f'[data-view="{v}"]').click();assert page.locator('h1').count()==1,v
     page.locator('[data-view="projects"]').click();page.locator('[data-work="repo"][data-val="campusflow"]').click();page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests!==null');assert page.evaluate('R(P(state.repo)).tests.some(t=>!t.pass)')

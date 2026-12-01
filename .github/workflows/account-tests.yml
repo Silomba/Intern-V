@@ -17,3 +17,11 @@ jobs:
       - run: python tests/check-cloud.py
       - run: python tests/check-portal.py
       - run: python tests/check-google.py
+      - run: python tests/check-ai.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check easy-workplace.js && node --check cloud-backup.js && node --check ai-lab.js
+      - run: node tests/check.js && node tests/check-projects.cjs
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python tests/check-browser-fixture.py && python tests/check-onboarding.py --fixture && python tests/check-ai-browser.py && python tests/check-team.py

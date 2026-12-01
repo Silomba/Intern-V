@@ -19,12 +19,12 @@
     if(nameStep) dialog.querySelector('#tourName').focus(); else dialog.querySelector('#tourTitle').focus();
   }
   function openTour(first){if(dialog.open)return;returnFocus=document.activeElement;draftName=initialName();step=first?-1:0;dialog.showModal();renderCard();}
-  function finish(){state.onboardingComplete=true;save();dialog.close();render();if(returnFocus?.isConnected && returnFocus!==document.body) returnFocus.focus();else root.focus();if(!storageOK)toast('Guide completed for this session; browser storage is unavailable.');}
+  function finish(){state.guideVisited=true;state.onboardingComplete=true;save();dialog.close();render();if(returnFocus?.isConnected && returnFocus!==document.body) returnFocus.focus();else root.focus();if(!storageOK)toast('Guide completed for this session; browser storage is unavailable.');}
   function acceptName(guest){const input=dialog.querySelector('#tourName');const name=input.value.trim();if(!guest&&!name){dialog.querySelector('#tourNameError').textContent='Enter a name or continue without one.';input.focus();return;}if(!guest)state.name=name;state.internshipMode=dialog.querySelector('#tourMode').value;save();render();step=0;renderCard();}
   dialog.addEventListener('submit',e=>{if(e.target.id!=='tourNameForm')return;e.preventDefault();acceptName(false);});
   dialog.addEventListener('click',e=>{const command=e.target.closest('[data-tour]')?.dataset.tour;if(command==='guest')acceptName(true);if(command==='skip')finish();if(command==='back'&&step>0){step--;renderCard();}if(command==='next'){if(step===cards.length-1)finish();else{step++;renderCard();}}});
   dialog.addEventListener('cancel',e=>{e.preventDefault();if(step>=0)finish();else acceptName(true);});
-  document.getElementById('replayTour').addEventListener('click',()=>openTour(false));
+  document.getElementById('replayTour').addEventListener('click',()=>openTour(!state.guideVisited));
   // Reset all progress also clears the onboarding flag; reopen immediately after a confirmed reset.
   document.addEventListener('click',e=>{if(e.target.closest('#resetAll')&&!state.onboardingComplete&&!dialog.open)openTour(true);});
   // New users can start immediately; the full tour stays available on demand.
