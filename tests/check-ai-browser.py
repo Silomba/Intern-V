@@ -12,7 +12,28 @@ with sync_playwright() as p:
  page.add_script_tag(content='window.CWE_ACCOUNT={id:1,name:"Test Student"}')
  page.add_style_tag(content=(root/'styles.css').read_text()+'\n'+(root/'easy-workplace.css').read_text())
  for js in ['missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js']:page.add_script_tag(content=(root/js).read_text())
- page.locator('[data-view=ai]').click();page.get_by_text('Live AI available · mock-model').wait_for();page.locator('[data-ai-mode=debug]').click();page.locator('#aiQuestion').fill('Why does the registration fail?');page.locator('[data-ai=preview]').click();assert '"files"' not in page.locator('.ai-payload').inner_text();page.locator('.eli-context summary').click();page.locator('#aiInclude').check();assert not page.locator('.ai-payload').count();page.locator('[data-ai=preview]').click();assert '"files"' in page.locator('.ai-payload').inner_text();assert page.evaluate('requests.length===0');page.locator('#aiConsent').check();page.locator('[data-ai=send]').click();page.get_by_text('Check the smallest failing case.',exact=False).wait_for();assert page.evaluate('requests.length===1 && state.aiUsage.length===1 && state.repos.campusflow.aiAssisted');assert page.locator('.ai-answer script').count()==0
- page.locator('[data-ai-mode=career]').click();page.locator('[data-ai=suggest]').click();page.locator('[data-ai=preview]').click();assert '"tracks"' in page.locator('.ai-payload').inner_text();page.screenshot(path=str(root.parent/'ai-preview.png'));page.locator('[data-view=roadmap]').click();page.locator('#trainingMode').select_option('assessment');page.locator('[data-view=ai]').click();assert page.locator('[data-ai=send]').is_disabled() and page.locator('[data-ai=offline]').is_disabled();assert page.locator('.ai-answer').count()==0
- page.locator('[data-view=roadmap]').click();page.locator('#trainingMode').select_option('workplace');page.locator('[data-view=ai]').click();page.locator('[data-ai=offline]').click();assert 'Next recommended task' in page.locator('.ai-answer').inner_text();assert page.evaluate('requests.length===1');page.evaluate("window.fetch=async()=>({ok:false,status:429,json:async()=>({error:'Mock provider quota'})})");page.locator('#aiQuestion').fill('Review next task');page.locator('[data-ai=preview]').click();page.locator('#aiConsent').check();page.locator('[data-ai=send]').click();page.get_by_text('ELI provided local rule-based guidance instead.',exact=False).wait_for();assert 'LOCAL RULE-BASED GUIDANCE' in page.locator('.ai-answer').inner_text();assert not errors,errors;b.close()
- print('PASS: UI context preview, consent, request, rendered text safety, evidence log, progress context, assessment restriction and offline fallback (fixture).')
+ page.locator('[data-view=ai]').click();page.get_by_text('Live AI configured · not yet verified').wait_for()
+ page.locator('#aiQuestion').fill('Explain a race condition')
+ page.locator('[data-ai=send]').click();assert page.evaluate('requests.length===0')
+ page.locator('#aiConsent').check();page.locator('[data-ai=send]').click()
+ page.get_by_text('Check the smallest failing case.',exact=False).wait_for();assert page.evaluate('requests.length===1 && state.eliChat.length===1')
+ assert page.locator('.eli-answer script').count()==0
+ page.locator('#aiQuestion').fill('How can I prevent that?');page.locator('[data-ai=send]').click()
+ page.wait_for_function('state.eliChat.length===2')
+ assert page.evaluate('requests[1].context.conversation[0].question==="Explain a race condition"')
+ assert page.evaluate('!requests[0].context.files && !requests[0].context.code')
+ page.locator('.eli-context summary').click();page.locator('#aiContext').select_option('repo:campusflow');page.locator('#aiInclude').check()
+ page.locator('#aiQuestion').fill('Review this project');page.locator('#aiConsent').check();page.locator('[data-ai=send]').click()
+ page.wait_for_function('state.eliChat.length===3')
+ assert page.evaluate('!!requests[2].context.files && state.repos.campusflow.aiAssisted')
+ page.evaluate("window.fetch=async()=>({ok:false,status:429,json:async()=>({error:'Mock provider quota'})})")
+ page.locator('#aiQuestion').fill('Why is this broken?');page.locator('[data-ai=send]').click()
+ page.get_by_text('Mock provider quota',exact=False).wait_for();assert page.locator('#aiQuestion').input_value()=='Why is this broken?'
+ assert page.evaluate('state.eliChat.length===3')
+ page.locator('[data-ai=offline]').click();assert page.evaluate('state.eliChat.at(-1).kind==="local"')
+ page.locator('[data-view=roadmap]').click();page.locator('#trainingMode').select_option('assessment');page.locator('[data-view=ai]').click()
+ assert page.locator('[data-ai=send]').count()==0 and page.locator('.eli-answer').count()==0
+ page.locator('[data-view=roadmap]').click();page.locator('#trainingMode').select_option('workplace');page.locator('[data-view=ai]').click()
+ page.evaluate('window.confirm=()=>true');page.locator('[data-ai=clear]').click()
+ assert page.evaluate('state.eliChat.length===0');assert not errors,errors;b.close()
+ print('PASS: simple mentor conversation, consent, contextual follow-up, safe rendering, provider failure, explicit local guidance and assessment restriction (mocked).')
