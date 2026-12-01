@@ -41,6 +41,16 @@ with tempfile.TemporaryDirectory() as temp:
    with patch.object(ai_service.urllib.request,'build_opener',return_value=FakeProvider()):
     for i in range(5):assert json.loads(post(student,payload,csrf))['answer']=='Inspect a failing regression check.'
     reject(lambda:post(student,payload,csrf),429)
+    # Client flags cannot bypass the server limit.
+    reject(lambda:post(student,{**payload,'developerMode':True},csrf),429)
+    with portal.connect() as c:
+     uid=c.execute("SELECT id FROM users WHERE username='student'").fetchone()['id']
+     c.execute('INSERT INTO ai_test_accounts(user_id) VALUES(?)',(uid,))
+    assert json.load(get(student,'/api/ai/status'))['developerMode']
+    for i in range(12):assert json.loads(post(student,payload,csrf))['answer']=='Inspect a failing regression check.'
+    with portal.connect() as c:c.execute("UPDATE ai_test_settings SET value='false' WHERE setting='enabled'")
+    assert not json.load(get(student,'/api/ai/status'))['developerMode']
+    reject(lambda:post(student,payload,csrf),429)
  finally:server.shutdown()
 # Direct interview adapter tests with mock provider.
 with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only-key'}):

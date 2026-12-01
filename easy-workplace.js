@@ -19,7 +19,13 @@
    '<details class="card simple-details"><summary>Explore the full workplace</summary><p>Use these optional tools when you are ready for more realistic workplace practice.</p><div class="actions">'+[['All assignments','backlog'],['Team messages','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+
    '<section class="card simple-help"><h2>Save and share your work</h2><p>Practice progress is stored in this browser. Export your portfolio or back up your workspace to your account before changing devices.</p><div class="actions">'+nav('Portfolio','portfolio')+nav('Settings & backups','settings')+'</div></section>';
  }
- const aiViews=new Set(['ai','reviews','interview']);
+ const aiViews=new Set(['ai','reviews','interview']);let aiTestStatus=null,aiStatusPending=false;
+ async function readAIStatus(){
+  if(!window.CWE_ACCOUNT||aiStatusPending)return;
+  aiStatusPending=true;
+  try{const res=await fetch('/api/ai/status',{cache:'no-store',credentials:'same-origin'});aiTestStatus=res.ok?await res.json():null;}catch{aiTestStatus=null;}
+  finally{aiStatusPending=false;const el=$('#aiDeveloperStatus');if(view==='ai-tools'&&el)el.textContent=aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.';}
+ }
  function aiTools(){
   const tools=[
    ['AI Mentor','Choose an assignment, project or incident and get progressive hints from ELI without receiving a complete solution.','ai','Open mentor'],
@@ -29,10 +35,10 @@
   return page('AI Tools','Your engineering AI features in one place. Choose the tool that matches your current task.','ELI / ENGINEERING ASSISTANCE')+
    '<div class="ai-hub-grid">'+tools.map(([title,desc,target,label])=>'<article class="card ai-hub-card"><h2>'+title+'</h2><p>'+desc+'</p>'+
     (target==='reviews'&&!window.CWE_ACCOUNT?'<p class="muted">Sign in to your Intern-V account to save and request reviews.</p>':nav(label,target,'primary'))+'</article>').join('')+'</div>'+
-   '<div class="note ai-hub-note">Live AI requires a configured provider and available quota. Offline guidance and question banks are labelled separately. AI assistance is restricted in independent assessment mode.</div>';
+   '<div class="note ai-hub-note"><strong id="aiDeveloperStatus">'+(aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.')+'</strong><p>Live AI requires a configured provider and available quota. Offline guidance and question banks are labelled separately. AI assistance is restricted in independent assessment mode.</p></div>';
  }
  render=function(next=view){
-  if(next==='ai-tools'){view=next;updateChrome();root.innerHTML=aiTools();}
+  if(next==='ai-tools'){view=next;updateChrome();root.innerHTML=aiTools();readAIStatus();}
   else if(next==='reviews'&&!window.CWE_ACCOUNT){view='ai-tools';updateChrome();root.innerHTML=aiTools();toast('Sign in to access AI Code Review.');}
   else original(next);
   if(view==='home'){root.innerHTML=homeScreen();if(!storageOK)root.insertAdjacentHTML('afterbegin','<div class="callout">Browser storage is unavailable. Export your work before leaving.</div>');}

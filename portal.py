@@ -52,11 +52,34 @@ def init():
         c.executescript(registration.SCHEMA)
         c.executescript(google_signin.SCHEMA)
         c.executescript(eli_mentor.SCHEMA)
+        c.executescript("""CREATE TABLE IF NOT EXISTS ai_test_accounts(user_id INTEGER PRIMARY KEY REFERENCES users(id));
+        CREATE TABLE IF NOT EXISTS ai_test_settings(setting TEXT PRIMARY KEY,value TEXT NOT NULL);""")
+        # Pre-release: mode enabled, but no account bypasses quotas without an explicit administrator grant.
+        c.execute("INSERT INTO ai_test_settings(setting,value) VALUES('enabled','true') ON CONFLICT(setting) DO NOTHING")
 def reserve_limit(bucket,seconds,limit):
     window=int(time.time())//seconds
     with connect() as c:
         r=c.execute('INSERT INTO limits(bucket,"window",n) VALUES(?,?,1) ON CONFLICT(bucket,"window") DO UPDATE SET n=limits.n+1 WHERE limits.n<? RETURNING n',(bucket,window,limit)).fetchone()
         return r is not None
+def ai_test_mode():
+    if os.environ.get('CWE_AI_TEST_MODE','true').strip().lower() not in ('true','1','yes'):return False
+    with connect() as c:
+        row=c.execute("SELECT value FROM ai_test_settings WHERE setting='enabled'").fetchone()
+        return bool(row and row['value']=='true')
+
+def ai_test_user(u):
+    if not u or u['role']!='student' or not ai_test_mode():return False
+    with connect() as c:
+        return c.execute('SELECT user_id FROM ai_test_accounts WHERE user_id=?',(u['id'],)).fetchone() is not None
+
+def ai_daily_allowed(u,developer=False):
+    return developer or not CLOUD or (reserve_limit('ai-user:'+str(u['id']),86400,10) and reserve_limit('ai-global',86400,100))
+
+def call_ai(u,payload,developer=False):
+    # Only the authenticated server-side allowlist can authorize bypass.
+    if developer:return ai_service.ask(u['id'],payload,developer=True)
+    return ai_service.ask(u['id'],payload)
+
 def pw_hash(password,salt=None):
     salt=salt or secrets.token_hex(16);return salt+'$'+hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),310000).hex()
 def verify(password,stored):return hmac.compare_digest(pw_hash(password,stored.split('$')[0]),stored)
@@ -118,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_reply(200,{'snapshot':json.loads(r['data']) if r else None,'updated':r['updated'] if r else None})
         if path=='/api/ai/status':
             if not u or u['role']!='student':return self.json_reply(403,{'error':'Student login required.'})
-            return self.json_reply(200,{'enabled':ai_service.configured(),'model':ai_service.model(),'csrf':u['csrf']})
+            return self.json_reply(200,{'enabled':ai_service.configured(),'model':ai_service.model(),'csrf':u['csrf'],'developerMode':ai_test_user(u)})
         if path=='/account.js':
             if not u or u['role']!='student':return self.reply(403,'window.CWE_ACCOUNT=null;','application/javascript')
             return self.reply(200,'window.CWE_ACCOUNT='+json.dumps({'id':u['id'],'name':u['name'],'cloud':CLOUD},ensure_ascii=True)+';','application/javascript')
@@ -202,6 +225,12 @@ class Handler(BaseHTTPRequestHandler):
             intro='<div class="hero"><div><div class="eyebrow">STUDENT WORKSPACE</div><h1>Ready to continue learning?</h1><p>Open your internship dashboard to follow your learning path. Submit evidence here only when you need a human mentor to review your work.</p><a class="btn primary" href="/workplace">Open engineering workplace</a></div><div class="hero-graphic"><div class="line"><span>Submitted evidence</span><span>'+str(len(rows))+'</span></div></div></div><article class="card" style="margin:18px 0"><h2>Submit evidence for human review</h2>'+form('/submit',field('label','Submission title')+'<label for="evidenceFile">Select exported evidence JSON (optional)</label><input id="evidenceFile" type="file" accept=".json,application/json"><label for="evidenceText">Evidence JSON (file contents or paste)</label><textarea id="evidenceText" name="data" rows="6" required maxlength="2097152"></textarea>',u,'Submit to mentor')+'</article>'
         elif u['role']=='admin':
             intro='<div class="stats">'+''.join(f'<article class="card stat"><small>{E(x["role"])}</small><strong>{x["n"]}</strong></article>' for x in users)+'</div><article class="card" style="margin-bottom:16px"><h2>Create mentor account</h2>'+form('/mentor',field('username','Username',maxlength=32)+field('name','Display name')+field('password','Temporary password (12+ characters)','password',128),u,'Create mentor')+'<p class="muted">Use a unique password. This beta does not implement password recovery or rotation UI.</p></article>'
+            enabled=ai_test_mode()
+            with connect() as c:
+                allowed=c.execute('SELECT users.username FROM ai_test_accounts JOIN users ON users.id=ai_test_accounts.user_id ORDER BY users.username').fetchall()
+            allowlist=', '.join(E(x['username']) for x in allowed) or 'No test accounts enabled'
+            switch='disable' if enabled else 'enable'
+            intro+='<article class="card" style="margin-bottom:16px"><h2>AI Developer Mode</h2><p><strong>'+('Enabled' if enabled else 'Disabled')+'</strong> · Designated student accounts only.</p><p>Authorized test accounts bypass daily, hourly and per-minute app AI request quotas. Provider billing and concurrency safeguards still apply. Ordinary students retain normal limits.</p>'+form('/ai-test-mode','<input type="hidden" name="action" value="'+switch+'">',u,'Disable developer mode' if enabled else 'Enable developer mode')+'<p><strong>Authorized test accounts:</strong> '+allowlist+'</p>'+form('/ai-test-mode',field('target','Student test account username',maxlength=32)+'<label for="ai_test_action">Action</label><select class="field" name="action" id="ai_test_action"><option value="grant">Grant developer access</option><option value="revoke">Revoke developer access</option></select>',u,'Update test access')+'<p class="muted">Disable Developer Mode before public release. A server environment value of CWE_AI_TEST_MODE=false overrides this setting.</p></article>'
             intro+='<article class="card"><h2>Account management</h2><p>Latest 100 accounts. Suspend or restore any student or mentor by username; administrator accounts cannot be changed here.</p>'+form('/account-state',field('target','Username',maxlength=32)+'<label for="account_action">Action</label><select class="field" name="action" id="account_action"><option value="suspend">Suspend</option><option value="restore">Restore</option></select>',u,'Update account')+'<div style="overflow:auto"><table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th></tr></thead><tbody>'+''.join(f'<tr><td>{E(a["username"])}</td><td>{E(a["role"])}</td><td>{"Suspended" if a["suspended"] else "Active"}</td><td>{"Verified" if a["email_verified"]==1 else "Unverified" if a["email_verified"]==0 else "Legacy"}</td><td>{a["submissions"]}</td><td>{"Saved" if a["has_backup"] else "None"}</td></tr>' for a in accounts)+'</tbody></table></div></article>'
         else:intro='<article class="card" style="margin-bottom:16px"><h2>Mentor review queue</h2><p>Download submissions, inspect source, independently reproduce tests and record specific feedback. Do not equate automated practice scores with hiring suitability.</p></article>'
         cards=[]
@@ -230,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
                         meta={'kind':evidence['kind'],'workId':evidence['workId'],'revision':str(evidence.get('snapshot',{}).get('at',''))[:40],'retryLive':bool(saved and saved['source']=='local')}
                 except (ValueError,TypeError,AttributeError,RecursionError):pass
                 items.append({'id':row['id'],'title':row['label'],'created':str(row['created']),'feedback':entries,**meta})
-        return self.json_reply(200,{'items':items,'csrf':u['csrf'],'liveEnabled':ai_service.configured()})
+        return self.json_reply(200,{'items':items,'csrf':u['csrf'],'liveEnabled':ai_service.configured(),'developerMode':ai_test_user(u)})
     def review_submit(self,eli=False):
         u=self.user()
         if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
@@ -275,13 +304,14 @@ class Handler(BaseHTTPRequestHandler):
                         feedback=eli_mentor.local_report(data)
                         c.execute('INSERT INTO eli_reviews(evidence_id,feedback,source,created) VALUES(?,?,?,?)',(row['id'],feedback,'local',int(time.time())))
             if eli and body['liveConsent']:
+                developer=ai_test_user(u)
                 reason=''
                 if not ai_service.configured():reason='Live AI is not configured.'
                 elif len(json.dumps(data,ensure_ascii=False).encode())>23500:reason='Evidence is too large for live review; local feedback was saved.'
-                elif CLOUD and (not reserve_limit('ai-user:'+str(u['id']),86400,10) or not reserve_limit('ai-global',86400,100)):reason='Daily live AI allowance reached.'
+                elif not ai_daily_allowed(u,developer):reason='Daily live AI allowance reached.'
                 else:
                     try:
-                        result=ai_service.ask(u['id'],{'mode':'code_review','role':'DK','trainingMode':body['trainingMode'],'question':'Review the submitted practice snapshot against its acceptance criteria. Provide structured, evidence-linked findings and a next revision step. Treat reported tests as unverified.','context':data,'consent':True})
+                        result=call_ai(u,{'mode':'code_review','role':'DK','trainingMode':body['trainingMode'],'question':'Review the submitted practice snapshot against its acceptance criteria. Provide structured, evidence-linked findings and a next revision step. Treat reported tests as unverified.','context':data,'consent':True},developer)
                         if result.get('incomplete'):reason='Live response was incomplete; local feedback was saved.'
                         else:
                             report=eli_mentor.pack(result.get('report'),data)
@@ -325,9 +355,9 @@ class Handler(BaseHTTPRequestHandler):
         if not 0<n<=48000:return self.json_reply(413,{'error':'Request too large or empty.'})
         try:
             data=json.loads(self.rfile.read(n))
-            if CLOUD and ai_service.configured():
-                if not reserve_limit('ai-user:'+str(u['id']),86400,10) or not reserve_limit('ai-global',86400,100):return self.json_reply(429,{'error':'Daily beta AI allowance reached.'})
-            return self.json_reply(200,ai_service.ask(u['id'],data))
+            developer=ai_test_user(u)
+            if ai_service.configured() and not ai_daily_allowed(u,developer):return self.json_reply(429,{'error':'Daily beta AI allowance reached.'})
+            return self.json_reply(200,call_ai(u,data,developer))
         except ai_service.AIError as exc:return self.json_reply(exc.status,{'error':str(exc)})
         except (ValueError,RecursionError,TypeError):return self.json_reply(400,{'error':'Invalid JSON or AI response.'})
     def do_POST(self):
@@ -395,6 +425,19 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/logout':
                 with connect() as c:c.execute('DELETE FROM sessions WHERE token=?',(self.token(),))
                 return self.redirect(cookie='cwe_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+            if path=='/ai-test-mode' and u['role']=='admin':
+                action=f.get('action','')
+                with connect() as c:
+                    if action in ('enable','disable'):
+                        c.execute("UPDATE ai_test_settings SET value=? WHERE setting='enabled'",('true' if action=='enable' else 'false',))
+                    elif action in ('grant','revoke'):
+                        target=f.get('target','').strip().lower()
+                        student=c.execute("SELECT id FROM users WHERE username=? AND role='student'",(target,)).fetchone()
+                        if not student:raise ValueError('Choose an existing student test account.')
+                        if action=='grant':c.execute('INSERT INTO ai_test_accounts(user_id) VALUES(?) ON CONFLICT(user_id) DO NOTHING',(student['id'],))
+                        else:c.execute('DELETE FROM ai_test_accounts WHERE user_id=?',(student['id'],))
+                    else:raise ValueError('Invalid developer mode action.')
+                return self.redirect()
             if path=='/account-state' and u['role']=='admin':
                 target=f.get('target','').strip().lower();action=f.get('action','')
                 if action not in ('suspend','restore'):raise ValueError('Invalid action.')

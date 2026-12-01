@@ -21,16 +21,16 @@ class AIError(Exception):
 
 def configured():return bool(os.environ.get('OPENAI_API_KEY','').strip())
 def model():return os.environ.get('CWE_AI_MODEL','gpt-5-mini').strip() or 'gpt-5-mini'
-def reserve(uid):
+def reserve(uid,developer=False):
     with LOCK:
         now=time.monotonic(); q=per[uid]
         for d,window in ((q,60),(all_calls,3600)):
             while d and d[0]<=now-window:d.popleft()
-        if len(q)>=5 or len(all_calls)>=30:raise AIError('Local request limit reached. Try later.',429)
+        if not developer and (len(q)>=5 or len(all_calls)>=30):raise AIError('Local request limit reached. Try later.',429)
         if not slots.acquire(blocking=False):raise AIError('AI is busy. Try again shortly.',429)
-        q.append(now);all_calls.append(now)
+        if not developer:q.append(now);all_calls.append(now)
 
-def ask(uid, payload):
+def ask(uid, payload, *, developer=False):
     if not configured():raise AIError('AI is not configured. Use the offline mentor or configure the server.',503)
     if not isinstance(payload,dict) or payload.get('consent') is not True:raise AIError('Explicit consent is required.')
     mode=payload.get('mode');role=payload.get('role');question=payload.get('question');context=payload.get('context')
@@ -65,7 +65,7 @@ def ask(uid, payload):
           'Topic must be one of: '+', '.join(INTERVIEW_TOPICS)+'. Difficulty must be foundation, intermediate, or advanced.')
     data={'model':model(),'instructions':instructions,'input':json.dumps({'question':question,'context':context},ensure_ascii=False),'store':False,'max_output_tokens':2600 if mode=='code_review' else 1400}
     req=urllib.request.Request('https://api.openai.com/v1/responses',data=json.dumps(data).encode(),headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'].strip(),'Content-Type':'application/json'},method='POST')
-    reserve(uid)
+    reserve(uid,developer)
     try:
         try:
             # No redirects: do not forward credentials to another host.
