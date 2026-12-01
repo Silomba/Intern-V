@@ -1,5 +1,5 @@
 """Optional, local-pilot OpenAI adapter. No tools, no executable model output."""
-import os, json, time, threading, urllib.request, urllib.error
+import os, json, time, threading, urllib.request, urllib.error, logging
 from collections import defaultdict, deque
 MODES={
  'mentor':'Coach the learner with Socratic questions and a next investigative step.',
@@ -47,7 +47,20 @@ def ask(uid, payload):
                 if len(raw)>1024*1024:raise AIError('AI response too large.',502)
                 result=json.loads(raw)
         except urllib.error.HTTPError as exc:
-            raise AIError('AI provider rejected the request. Check server model, billing, key or provider limits.',502 if exc.code!=429 else 429) from None
+            code=''
+            try:
+                error=json.loads(exc.read(16384)).get('error',{})
+                code=error.get('code','') if isinstance(error,dict) else ''
+            except (ValueError,OSError,AttributeError):pass
+            # Only allow known categories in logs; never print provider bodies or keys.
+            known={'insufficient_quota','rate_limit_exceeded','invalid_api_key','model_not_found','billing_hard_limit_reached'}
+            logging.warning('AI provider HTTP %s category=%s',exc.code,code if isinstance(code,str) and code in known else 'other')
+            if exc.code==429:
+                if code in ('insufficient_quota','billing_hard_limit_reached'):raise AIError('Live AI quota is exhausted. The administrator must check API billing or credits. Free local coaching is available.',429) from None
+                raise AIError('AI provider rate limit reached. Try later or use free local coaching.',429) from None
+            if exc.code in (401,403):raise AIError('The AI provider rejected the configured credentials or permissions. Contact the administrator.',502) from None
+            if exc.code==404:raise AIError('The configured AI model is unavailable. Contact the administrator.',502) from None
+            raise AIError('AI provider temporarily unavailable. Use free local coaching.',502) from None
         except (OSError,ValueError,RecursionError):raise AIError('Could not reach AI provider or read its response.',502) from None
         if not isinstance(result,dict):raise AIError('Unexpected AI response.',502)
         parts=[]

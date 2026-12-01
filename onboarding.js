@@ -27,5 +27,6 @@
   document.getElementById('replayTour').addEventListener('click',()=>openTour(false));
   // Reset all progress also clears the onboarding flag; reopen immediately after a confirmed reset.
   document.addEventListener('click',e=>{if(e.target.closest('#resetAll')&&!state.onboardingComplete&&!dialog.open)openTour(true);});
-  if(state.onboardingComplete!==true)openTour(true);
+  // New users can start immediately; the full tour stays available on demand.
+  if(state.onboardingComplete!==true){state.onboardingComplete=true;save();}
 })();
