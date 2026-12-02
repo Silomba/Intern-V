@@ -45,3 +45,5 @@ The production command remains `gunicorn --bind 0.0.0.0:$PORT --workers 1 --thre
 Run tests from the repository root. See [.github/workflows/account-tests.yml](.github/workflows/account-tests.yml) for the full suite. Use synthetic data and disposable databases only.
 
 My Library accepts files up to 6 MiB (6,291,456 bytes). Text extraction is still subject to page, text, memory and time limits. Student email verification remains disabled by default.
+
+My Library includes quick multiple-choice quizzes and written Bloom-taxonomy examinations. Students receive a first-login orientation and can export, reset, deactivate or delete their account data from My profile. Administrator accounts are protected; admins can manage non-admin accounts.

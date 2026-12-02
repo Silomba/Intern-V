@@ -8,7 +8,7 @@ from backend import ai_service
 from backend import eli_mentor
 from backend import registration
 from backend import operations
-from backend import study_library, privacy
+from backend import study_library, privacy, account_lifecycle
 from backend import recovery
 from backend import google_signin
 from contextlib import contextmanager
@@ -23,7 +23,7 @@ if DATABASE_URL:
 ROOT=Path(__file__).resolve().parent / 'web'
 DB=Path.home()/'.codewitheli'/'portal.sqlite3'
 MAX=3*1024*1024
-STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js','platform-upgrade.js','platform-upgrade.css','study-library.js','study-library.css','study-clock.js'}
+STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js','platform-upgrade.js','platform-upgrade.css','study-library.js','study-library.css','study-clock.js','account-lifecycle.js'}
 E=lambda s:html.escape(str(s),quote=True)
 class PgConnection:
     def __init__(self,c):self.c=c
@@ -54,6 +54,7 @@ def init():
         c.executescript(schema)
         c.executescript(registration.SCHEMA)
         c.executescript(operations.SCHEMA)
+        c.executescript(account_lifecycle.SCHEMA)
         c.executescript(recovery.SCHEMA)
         c.executescript(google_signin.SCHEMA)
         c.executescript(eli_mentor.SCHEMA)
@@ -159,7 +160,7 @@ def add_user(username,name,password,role):
     username=username.strip().lower();name=name.strip()
     if not re.fullmatch(r'[a-z0-9_.-]{3,32}',username) or not 1<=len(name)<=60:raise ValueError('Username 3–32 letters/numbers/dot/dash/underscore; name 1–60.')
     if not valid_password(password,role):raise ValueError(password_hint(role))
-    with connect() as c:c.execute('INSERT INTO users(username,name,password,role) VALUES(?,?,?,?)',(username,name,pw_hash(password),role))
+    with connect() as c:account_lifecycle.create_user(c,username,name,pw_hash(password),role)
 def csrf(u):return f'<input type="hidden" name="csrf" value="{E(u["csrf"])}">'
 def form(path,fields,u=None,button='Submit'):
     return f'<form method="post" action="{path}">{csrf(u) if u else ""}{fields}<div class="actions"><button class="btn primary" type="submit">{button}</button></div></form>'
@@ -213,6 +214,20 @@ class Handler(BaseHTTPRequestHandler):
             # A browser navigation never sends email or changes account state.
             if not u:return self.redirect('/login')
             return self.security_page(u,'Open the email form below, fill in the fields, and submit using the button. No verification email was sent.',400)
+        if CLOUD and path=='/account-data/export':
+            if not u or u['role']=='admin':return self.error_page('Not authorized.',403,u)
+            with connect() as c:data=account_lifecycle.export(c,u['id'])
+            return self.reply(200,json.dumps(data,default=str,ensure_ascii=False),'application/json; charset=utf-8',{'Content-Disposition':'attachment; filename="intern-v-account-export.json"'})
+        if CLOUD and path=='/account-data':
+            if not u:return self.redirect('/login')
+            target_name=parse_qs(urlparse(self.path).query).get('target',[u['username']])[0]
+            admin=u['role']=='admin'
+            if not admin and target_name!=u['username']:return self.error_page('Not authorized.',403,u)
+            with connect() as c:
+                target=c.execute("SELECT id,username,role FROM users WHERE username=? AND role<>'admin'",(target_name,)).fetchone()
+                google=bool(target and c.execute('SELECT 1 FROM google_identities WHERE user_id=?',(target['id'],)).fetchone())
+            if not target:return self.error_page('Account not found or protected.',404,u)
+            return self.reply(200,layout('Account and data choices',account_lifecycle.page(target,u,E,form,field,google,admin),u))
         if CLOUD and path in ('/profile','/account-security'):
             if not u:return self.redirect('/login')
             return self.security_page(u)
@@ -355,6 +370,7 @@ class Handler(BaseHTTPRequestHandler):
         if google:body+='<p class="note">This changes your Intern-V password, not your Google password. '+('If you have never set a local password, use password recovery with your verified email first.' if registration.student_email_enabled() else 'Continue signing in with Google if you have no local password.')+'</p>'
         fields=password_field('current_password','Current password','current_password')+password_field('new_password','New password','new_password',True)+password_field('confirm_password','Confirm new password','confirm_password',True)
         body+=form('/profile-password',fields,u,'Change password')+operations.session_panel(connect,u,E,form,field)+('<p class="profile-service"><a href="/forgot-password">Forgot your Intern-V password?</a></p>' if u['role']!='student' or registration.student_email_enabled() else '')+'</article></div><p><a class="btn" href="'+('/workplace' if u['role']=='student' else '/portal')+'">Back to '+('workspace' if u['role']=='student' else 'dashboard')+'</a></p></section>'
+        if u['role']!='admin':body+='<article class="card"><h2>Account and data</h2><p>Export progress, reset your learning data, deactivate or permanently delete your account.</p><a class="btn" href="/account-data">Manage account and data</a></article>'
         return self.reply(status,layout('My profile',body,u))
 
     def google_button(self):
@@ -441,6 +457,7 @@ class Handler(BaseHTTPRequestHandler):
         for a in accounts:
             action='restore' if a['suspended'] else 'suspend'
             button='<form method="post" action="/account-state">'+csrf(u)+'<input type="hidden" name="target" value="'+E(a['username'])+'"><input type="hidden" name="action" value="'+action+'"><button class="btn admin-'+action+'" type="submit">'+action.title()+'</button></form>' if a['role']!='admin' else 'Protected'
+            if CLOUD and a['role']!='admin':button+='<p><a class="btn" href="'+E('/account-data?'+urlencode({'target':a['username']}))+'">Account data / delete</a></p>'
             intro+='<tr><td><strong>'+E(a['name'])+'</strong><small>@'+E(a['username'])+'</small></td><td>'+E(a['role'].title())+'</td><td><span class="admin-status '+('is-suspended' if a['suspended'] else 'is-active')+'">'+('Suspended' if a['suspended'] else 'Active')+'</span></td><td>'+('Verified' if a['email_verified']==1 else 'Unverified' if a['email_verified']==0 else 'Legacy')+'</td><td>'+str(a['submissions'])+'</td><td>'+('Saved' if a['has_backup'] else 'None')+'</td><td>'+button+'</td></tr>'
         if not accounts:intro+='<tr><td colspan="7">No accounts match these filters.</td></tr>'
         intro+='</tbody></table></div>'+pager(page,count,25,'page','accounts')+'</section>'
@@ -659,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_password(password):return self.auth_page('register',password_hint(),400)
                 if not reserve_limit('register-global',3600,30) or not reserve_limit('register-email:'+hashlib.sha256(email.encode()).hexdigest(),3600,3):return self.auth_page('register','Registration limit reached. Try later.',429)
                 with connect() as c:
-                    row=c.execute('INSERT INTO users(username,name,password,role) VALUES(?,?,?,?) RETURNING id',(username,name,pw_hash(password),'student')).fetchone()
+                    row=account_lifecycle.create_user(c,username,name,pw_hash(password),'student')
                     c.execute('INSERT INTO account_profiles(user_id,email,email_verified) VALUES(?,?,0)',(row['id'],email))
                 verify_student=registration.student_email_enabled() and registration.mail_ready()
                 if verify_student:
@@ -698,6 +715,28 @@ class Handler(BaseHTTPRequestHandler):
                 if CLOUD:operations.record_login(connect,row['id'])
                 return self.redirect('/workplace' if row['role']=='student' else '/portal',cookie=f'cwe_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
             if not u or not hmac.compare_digest(f.get('csrf',''),u['csrf']):return self.error_page('Invalid or expired session.',403)
+            if CLOUD and path=='/account-data':
+                if not reserve_limit('account-close:'+str(u['id']),900,5):return self.error_page('Too many attempts. Try later.',429,u)
+                mode=f.get('mode','');target_name=f.get('target','')
+                admin=u['role']=='admin'
+                if f.get('confirmation')!='CONFIRM' or f.get('ack')!='yes' or mode not in ('deactivate','reset','delete') or (admin and mode=='reset') or (not admin and target_name!=u['username']):return self.error_page('Confirm your exact account action and acknowledgement.',400,u)
+                with connect() as c:
+                    actor=c.execute('SELECT id,username,role,password FROM users WHERE id=?'+(' FOR UPDATE' if DATABASE_URL else ''),(u['id'],)).fetchone()
+                    if not actor:return self.error_page('Sign in again.',403)
+                    password=f.get('password','')
+                    google=not admin and bool(c.execute('SELECT 1 FROM google_identities WHERE user_id=?',(u['id'],)).fetchone())
+                    fresh=google and bool(c.execute('SELECT 1 FROM sessions WHERE user_id=? AND token=? AND expires>?',(u['id'],self.token(),int(time.time())+8*3600-300)).fetchone())
+                    if not ((1<=len(password)<=128 and verify(password,actor['password'])) or (not password and fresh)):return self.error_page('Current password or recent Google sign-in required.',403,u)
+                    target=c.execute("SELECT id,username,role FROM users WHERE username=? AND role<>'admin'"+(' FOR UPDATE' if DATABASE_URL else ''),(target_name,)).fetchone()
+                    if not target:return self.error_page('Account not found or protected.',404,u)
+                    account_lifecycle.close(c,target,mode)
+                    if admin:operations.audit(c,u['id'],'account_'+mode,None)
+                if admin:return self.redirect('/portal#accounts')
+                clear=mode in ('delete','reset')
+                message='Account deactivated. Your progress is retained; contact the administrator to restore access.' if mode=='deactivate' else 'Learning progress removed from the active server database. Your account remains available.' if mode=='reset' else 'Account and associated data removed from the active server database.'
+                body='<article class="card"><h2>'+E(message)+'</h2>'+('<p id="closureLocal" data-user="'+E(u['id'])+'">Clearing this browser’s account data…</p><script defer src="/account-lifecycle.js"></script>' if clear else '')+'<p>Other devices, provider backups and previous downloads may still contain copies.</p><a class="btn" href="/login">Return to sign in</a></article>'
+                cookie='cwe_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure'
+                return self.reply(200,layout('Account action completed',body),headers={'Set-Cookie':cookie})
             if CLOUD and path=='/sessions-revoke':
                 if not reserve_limit('sessions-revoke:'+str(u['id']),900,5):return self.security_page(u,'Too many attempts. Try again later.',429)
                 with connect() as c:

@@ -1,6 +1,6 @@
 """Google OpenID Connect, authorization-code flow with browser-bound one-time state."""
 import base64, hashlib, hmac, json, os, secrets, time, urllib.parse, urllib.request
-from backend import registration
+from backend import registration, account_lifecycle
 
 SCHEMA="""CREATE TABLE IF NOT EXISTS google_identities(
 google_sub TEXT PRIMARY KEY, user_id INTEGER UNIQUE NOT NULL REFERENCES users(id));
@@ -64,7 +64,7 @@ def account(connect,info,hash_password):
         if c.execute('SELECT 1 FROM account_profiles WHERE email=?',(email,)).fetchone():
             raise OAuthError('An account with this email already exists. Sign in with your existing username and password; automatic account linking is disabled.')
         username='google_'+secrets.token_hex(10)
-        row=c.execute('INSERT INTO users(username,name,password,role) VALUES(?,?,?,?) RETURNING id',(username,name,hash_password(secrets.token_urlsafe(48)),'student')).fetchone()
+        row=account_lifecycle.create_user(c,username,name,hash_password(secrets.token_urlsafe(48)),'student')
         uid=row['id']
         c.execute('INSERT INTO account_profiles(user_id,email,email_verified) VALUES(?,?,1)',(uid,email))
         c.execute('INSERT INTO google_identities(google_sub,user_id) VALUES(?,?)',(sub,uid))
