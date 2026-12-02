@@ -36,7 +36,7 @@ html[data-theme=dark] :is(input,select,textarea,.field){background:var(--dark-in
 html[data-theme=dark] :is(input,textarea)::placeholder{color:#a5b3c8;opacity:1}
 html[data-theme=dark] :is(input[type=checkbox],input[type=radio]){accent-color:#879bff}
 html[data-theme=dark] :focus-visible{outline:3px solid #b1c0ff;outline-offset:3px}
-html[data-theme=dark] :is(.hamburger,.hamburger::before,.hamburger::after){background:var(--ink)}
+html[data-theme=dark] .hamburger,html[data-theme=dark] .hamburger::before,html[data-theme=dark] .hamburger::after{background:var(--ink)}
 html[data-theme=dark] :is(.avatar,.account-menu .avatar,.repo-icon,.eli-avatar,.learn-week-number,.profile-avatar,.environment){background:#2b3c61;color:#c9d4ff;border-color:#586a96}
 html[data-theme=dark] :is(.note,.solution,.step-progress,.review-summary,.review-evidence,.review-verdict,.review-next,.mentor-task,.learn-reading,.learn-hero-progress,.lane,.chat-msg,.eli-bubble,.ai-answer,.simple-workflow,.study-tabs,.study-import,.study-exam-settings,.study-history-summary>div,.study-stats div){background:var(--dark-inset);color:var(--ink);border-color:var(--line)}
 html[data-theme=dark] :is(.chat-msg.you,.eli-you,.ai-shortcut,.team-event.unread,.iv-announcement,.tour-tip){background:#263754;color:var(--ink);border-color:#8196ef}
