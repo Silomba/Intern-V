@@ -66,6 +66,17 @@ with sync_playwright() as p:
     page.evaluate("""()=>{window.CWE_ACCOUNT={id:1,name:'Fixture'};window.confirm=()=>true;window.interviewRequests=[];window.fetch=async(url,opt)=>{if(url.endsWith('/status'))return {ok:true,json:async()=>({enabled:true,csrf:'fixture'})};const sent=JSON.parse(opt.body);window.interviewRequests.push(sent);return {ok:true,json:async()=>({question:sent.context.number===1?'How does a hash table handle collisions?':'When would you prefer a tree to a hash table?',topic:'Data structures',difficulty:sent.context.number===1?'foundation':'intermediate',model:'mock'})}};state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',roundId:'fixture'};render();}""")
     page.locator('[data-work="interviewretry"]').click()
     page.get_by_text('How does a hash table handle collisions?',exact=True).wait_for()
+    page.locator('#interviewAnswer').fill('Live draft before switching')
+    page.locator('[data-work="interviewsource"][data-val="local"]').click()
+    assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
+    page.locator('#interviewAnswer').fill('Local draft before switching')
+    page.locator('[data-work="interviewsource"][data-val="live"]').click()
+    assert page.get_by_text('How does a hash table handle collisions?',exact=True).count()==1
+    assert page.locator('#interviewAnswer').input_value()=='Live draft before switching'
+    assert page.evaluate('interviewRequests.length===1')
+    page.locator('[data-work="interviewsource"][data-val="local"]').click()
+    assert page.locator('#interviewAnswer').input_value()=='Local draft before switching'
+    page.locator('[data-work="interviewsource"][data-val="live"]').click()
     page.locator('#interviewAnswer').fill('Use chaining or open addressing.')
     page.locator('[data-work="interviewlivenext"]').click()
     page.get_by_text('When would you prefer a tree to a hash table?',exact=True).wait_for()
