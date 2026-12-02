@@ -1,6 +1,6 @@
 """Password recovery and verified contact enrollment; never store raw recovery codes."""
 import hashlib, secrets, time, re
-import registration
+from backend import registration
 
 SCHEMA="""CREATE TABLE IF NOT EXISTS password_resets(
 user_id INTEGER PRIMARY KEY REFERENCES users(id),

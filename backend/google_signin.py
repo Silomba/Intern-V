@@ -1,6 +1,6 @@
 """Google OpenID Connect, authorization-code flow with browser-bound one-time state."""
 import base64, hashlib, hmac, json, os, secrets, time, urllib.parse, urllib.request
-import registration
+from backend import registration
 
 SCHEMA="""CREATE TABLE IF NOT EXISTS google_identities(
 google_sub TEXT PRIMARY KEY, user_id INTEGER UNIQUE NOT NULL REFERENCES users(id));

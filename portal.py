@@ -4,13 +4,13 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlparse, urlencode
-import ai_service
-import eli_mentor
-import registration
-import operations
-import study_library
-import recovery
-import google_signin
+from backend import ai_service
+from backend import eli_mentor
+from backend import registration
+from backend import operations
+from backend import study_library
+from backend import recovery
+from backend import google_signin
 from contextlib import contextmanager
 DATABASE_URL=os.environ.get("DATABASE_URL", "").strip()
 CLOUD=False
@@ -20,7 +20,7 @@ if DATABASE_URL:
     import psycopg
     from psycopg.rows import dict_row
     INTEGRITY+=(psycopg.IntegrityError,)
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parent / 'web'
 DB=Path.home()/'.codewitheli'/'portal.sqlite3'
 MAX=3*1024*1024
 STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js','platform-upgrade.js','platform-upgrade.css','study-library.js','study-library.css','study-clock.js'}
