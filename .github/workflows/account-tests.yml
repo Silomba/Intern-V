@@ -29,6 +29,7 @@ jobs:
       - run: python tests/check-ai.py
       - run: python tests/check-groq.py
       - run: python tests/check-economy.py
+      - run: python tests/check-code-review.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -38,3 +39,14 @@ jobs:
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/check-library-browser.py
       - run: python tests/check-browser-fixture.py && python tests/check-onboarding.py --fixture && python tests/check-ai-browser.py && python tests/check-team.py
+
+  production-smoke:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/smoke-production.py
