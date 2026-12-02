@@ -7,14 +7,69 @@
 button[aria-busy=true]{opacity:.75;cursor:wait}
 @media(max-width:600px){.iv-editor-tools .btn{min-height:44px}.iv-editor-tools span{width:100%}.iv-announcement{margin:10px}.iv-terminal{padding:8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
-html[data-theme=dark]{color-scheme:dark;background:#111827;color:#e5e7eb}
-html[data-theme=dark] body,html[data-theme=dark] .shell,html[data-theme=dark] main,html[data-theme=dark] .content{background:#111827!important;color:#e5e7eb!important}
-html[data-theme=dark] :is(.card,.topbar,.sidebar,.account-popover,.mobile-tabs,.admin-hero,.admin-nav,.welcome-simple,.workstrip,.onboarding,.profile-banner,.profile-section,.eli-bubble,.simple-choice,.note,.callout,.ticket){background:#1f2937!important;color:#e5e7eb!important;border-color:#46536a!important}
-html[data-theme=dark] :is(h1,h2,h3,h4,strong,label,summary,.eyebrow,.crumb,.profile,.portal-brand,.header-home,.portal-brand-text,small){color:#e5e7eb!important}
-html[data-theme=dark] :is(p,.muted,.subtle,footer){color:#cbd5e1!important}
-html[data-theme=dark] :is(input,select,textarea,.btn:not(.primary),.tag){background:#182235!important;color:#e5e7eb!important;border-color:#64748b!important}
-html[data-theme=dark] :is(a,.sidebar nav button,.mobile-tabs button,.account-popover button){color:#bacaff!important}
-html[data-theme=dark] .iv-announcement{background:#23365a;color:#e5e7eb}
-html[data-theme=dark] :is(th,td){color:#e5e7eb;border-color:#46536a}
-
-html[data-theme=dark] .ux-detail summary{color:#bacaff}html[data-theme=dark] .home-tile,html[data-theme=dark] .home-tile small,html[data-theme=dark] .home-arrow{color:#cbd5e1!important}html[data-theme=dark] .home-tile:hover{background:#293751!important}
+/* Dark theme: use semantic tokens rather than forcing the same text color onto every component. */
+html[data-theme=dark]{
+ color-scheme:dark;
+ --bg:#0f1726;--paper:#182235;--ink:#f1f5fc;--muted:#b5c2d6;--line:#46566f;
+ --green:#a8b7ff;--light:#283650;--danger:#ffadb8;--orange:#ffd092;
+ --dark-raised:#202d43;--dark-inset:#111b2d;--dark-hover:#293952;
+ --dark-accent:#a8b7ff;--dark-primary:#4455c7;--dark-primary-hover:#3949b5;
+ --dark-success:#8ce4bb;--dark-warning:#ffd092;--dark-error:#ffadb8;
+ background:var(--bg);color:var(--ink);
+}
+html[data-theme=dark] :is(body,.shell,main,.content){background:var(--bg);color:var(--ink)}
+html[data-theme=dark] :is(.card,.topbar,.sidebar,.account-popover,.mobile-tabs,.admin-nav,.welcome-simple,.workstrip,.onboarding,.profile-banner,.profile-section,.simple-choice,.ticket,.auth-card,.simple-workflow,.ai-mode,.interview-source-option){
+ background:var(--paper);color:var(--ink);border-color:var(--line);
+}
+html[data-theme=dark] :is(h1,h2,h3,h4,strong,label,summary,.brief,.header-home,.portal-brand,.hamburger){color:inherit}
+html[data-theme=dark] :is(p,.muted,.subtle,footer,.meta,.mini-label,.empty,.eyebrow,.crumb,.profile small,.header-beta,.tour-count,.simple-pill,.workspace-label,.brand small,.sidebar-bottom p,.tasklist,.checklist,.library-card ul,.team-event-head small,.learn-meta,.learn-filter,.learn-stats small,.learn-stats span,.learn-week-progress>span,.admin-metric small,.admin-pager,.admin-table-wrap td small,.ai-mode span,.ai-shortcut span,.eli-context-label,.eli-reconnect,.study-count){color:var(--muted)}
+html[data-theme=dark] :is(a,.link,.tour-link,.ux-detail summary,.profile-email-change summary,.profile-page a:not(.btn),.weeknum,.repo-icon,.learn-week-number,.profile-avatar,.eli-avatar){color:var(--dark-accent)}
+html[data-theme=dark] :is(.sidebar button,.sidebar nav span,.study-nav-link,.mobile-tabs button,.account-popover button,.account-popover #headerProfile:not([hidden]),.account-popover a,.admin-nav a){color:var(--ink)}
+html[data-theme=dark] :is(.sidebar button:hover,.sidebar button.active,.study-nav-link:hover,.mobile-tabs button.active,.account-menu>summary:hover,.account-menu[open]>summary,.account-popover>button:hover,.account-popover #headerProfile:hover,.admin-nav a:hover,.admin-nav a:focus-visible,.home-tile:hover){background:var(--dark-hover);color:var(--ink);border-color:var(--dark-accent)}
+html[data-theme=dark] :is(.sidebar button.active,.mobile-tabs button.active,.study-tabs button[aria-pressed=true]){background:#33466c;color:#f5f7ff;box-shadow:inset 0 -2px var(--dark-accent)}
+html[data-theme=dark] :is(.btn,.menu,.header-help,.eli-prompts .btn,.account-popover .btn){background:var(--dark-raised);color:var(--ink);border-color:var(--line)}
+html[data-theme=dark] :is(.btn:hover,.menu:hover,.header-help:hover){background:var(--dark-hover);color:var(--ink);border-color:var(--dark-accent)}
+html[data-theme=dark] :is(.primary,.btn.primary,.hero .primary,.tour-actions .primary,.account-popover form .primary){background:var(--dark-primary);color:#fff;border-color:var(--dark-primary)}
+html[data-theme=dark] :is(.primary:hover,.btn.primary:hover,.hero .primary:hover,.tour-actions .primary:hover){background:var(--dark-primary-hover);color:#fff;border-color:var(--dark-accent)}
+html[data-theme=dark] :is(button:disabled,.btn:disabled){opacity:1;color:#8997ad;background:#182235;border-color:#46566f;cursor:not-allowed}
+html[data-theme=dark] :is(input,select,textarea,.field){background:var(--dark-inset);color:var(--ink);border-color:#64748b;accent-color:#879bff}
+html[data-theme=dark] :is(input,textarea)::placeholder{color:#a5b3c8;opacity:1}
+html[data-theme=dark] :is(input[type=checkbox],input[type=radio]){accent-color:#879bff}
+html[data-theme=dark] :focus-visible{outline:3px solid #b1c0ff;outline-offset:3px}
+html[data-theme=dark] :is(.hamburger,.hamburger::before,.hamburger::after){background:var(--ink)}
+html[data-theme=dark] :is(.avatar,.account-menu .avatar,.repo-icon,.eli-avatar,.learn-week-number,.profile-avatar,.environment){background:#2b3c61;color:#c9d4ff;border-color:#586a96}
+html[data-theme=dark] :is(.note,.solution,.step-progress,.review-summary,.review-evidence,.review-verdict,.review-next,.mentor-task,.learn-reading,.learn-hero-progress,.lane,.chat-msg,.eli-bubble,.ai-answer,.simple-workflow,.study-tabs,.study-import,.study-exam-settings,.study-history-summary>div,.study-stats div){background:var(--dark-inset);color:var(--ink);border-color:var(--line)}
+html[data-theme=dark] :is(.chat-msg.you,.eli-you,.ai-shortcut,.team-event.unread,.iv-announcement,.tour-tip){background:#263754;color:var(--ink);border-color:#8196ef}
+html[data-theme=dark] :is(.tour-tip strong,.chat-msg strong,.workstrip strong,.ai-shortcut strong,.learn-week-number,.review-next strong){color:#c3ceff}
+html[data-theme=dark] .tour-tip p{color:#e1e9f8}
+html[data-theme=dark] .tour-visual{background:#111b2d;color:#f1f5fc}
+html[data-theme=dark] .tour-visual>p{color:#b5c2d6}
+html[data-theme=dark] .tour-progress span{background:#46566f}
+html[data-theme=dark] .tour-progress .filled{background:#a8b7ff}
+html[data-theme=dark] :is(.progressbar,.hero-graphic .bar){background:#3c4c68}
+html[data-theme=dark] :is(.progressbar span,.chart-bars i,.hero-graphic .bar i){background:#9aabff}
+html[data-theme=dark] :is(.option:has(input:checked),.ai-mode.selected,.interview-source-option.selected){background:#283b60;color:var(--ink);border-color:#a8b7ff}
+html[data-theme=dark] :is(.tag,.workstrip .tag){background:#293b57;color:#d2e0fa;border:1px solid #526484}
+html[data-theme=dark] .tag.foundation{background:#293b60;color:#c3ceff;border-color:#657bb7}
+html[data-theme=dark] .tag.advanced{background:#3b2c57;color:#dfc7ff;border-color:#8067a9}
+html[data-theme=dark] :is(.tag.done,.admin-status.is-active){background:#183a30;color:var(--dark-success);border-color:#4d9376}
+html[data-theme=dark] :is(.tag.intermediate,.tag.progress){background:#473522;color:var(--dark-warning);border-color:#a48048}
+html[data-theme=dark] :is(.tag.error,.admin-status.is-suspended){background:#492a36;color:var(--dark-error);border-color:#ab6476}
+html[data-theme=dark] :is(.result,.interview-feedback.good){background:#16352e;color:var(--ink);border-color:#4d9376}
+html[data-theme=dark] :is(.result.warn,.callout,.interview-feedback.partial){background:#382d20;color:#ffe2b6;border-color:#b58b52}
+html[data-theme=dark] :is(.auth-error,.eli-error,.interview-feedback.low){background:#422632;color:#ffced5;border-color:#b66b7e}
+html[data-theme=dark] :is(.passed,.terminal .passed,.admin-restore){color:var(--dark-success)}
+html[data-theme=dark] :is(.failed,.terminal .failed,.tour-error,.danger,.admin-suspend,.account-popover #headerSignOut){color:var(--dark-error)}
+html[data-theme=dark] :is(.ide,.editor,.terminal,.ide-files,.ide-top,.ide .actions){background:#111b2d;color:#dbe7fb;border-color:var(--line)}
+html[data-theme=dark] .ide-files button.selected{background:#283b60;color:#fff}
+html[data-theme=dark] :is(th,td,.study-details,.study-question,.study-history-item,#studyReader,.study-answer,#studyNotice){border-color:var(--line);color:var(--ink)}
+html[data-theme=dark] th{color:var(--muted)}
+html[data-theme=dark] :is(#studyReader,.study-answer){background:var(--dark-inset)}
+html[data-theme=dark] .study-tabs button{color:var(--muted)}
+html[data-theme=dark] .study-tabs button[aria-pressed=true]{background:#33466c;color:#f5f7ff}
+html[data-theme=dark] :is(.home-tile,.home-arrow){color:var(--ink)}
+html[data-theme=dark] .home-tile small{color:var(--muted)}
+html[data-theme=dark] .admin-hero{background:#1d3050;color:#f1f5fc;border-color:var(--line)}
+html[data-theme=dark] .hero .eyebrow,html[data-theme=dark] .ai-banner .eyebrow,html[data-theme=dark] .admin-hero .eyebrow{color:#c3ceff}
+html[data-theme=dark] .onboarding::backdrop{background:#080f1dcc;backdrop-filter:blur(3px)}
+html[data-theme=dark] ::selection{background:#a8b7ff;color:#10192b}
