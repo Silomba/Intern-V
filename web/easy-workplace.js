@@ -2,24 +2,47 @@
 // A simpler entry point; all original engineering tools remain available.
 (()=>{
  const original=render;
- const names={home:'Home',roadmap:'Learn',workspace:'My assignment',projects:'Projects',repo:'Project workspace','ai-tools':'AI Tools',ai:'AI Mentor',reviews:'AI Code Review',skills:'My progress',backlog:'All assignments',inbox:'Messages',sprint:'Sprint planning',incident:'Incident lab',team:'Team & standups',library:'Handbook',portfolio:'Portfolio',settings:'Settings',interview:'Technical interview'};
- const more=new Set(['backlog','inbox','sprint','incident','team','library','portfolio']);
+ const names={home:'Home',roadmap:'Learn',workspace:'My assignment',projects:'Projects',repo:'Project workspace','ai-tools':'AI Tools',ai:'AI Mentor',reviews:'AI Code Review',skills:'My progress',backlog:'Assignments',inbox:'Messages',sprint:'Sprint planning',incident:'Incident lab',team:'Team & standups',library:'Handbook',portfolio:'Portfolio',settings:'Settings',interview:'Technical interview'};
+ const more=new Set(['inbox','sprint','incident','team','library','portfolio']);
  const nav=(label,target,extra='')=>'<button class="btn '+extra+'" data-go="'+target+'">'+label+'</button>';
+ const studyLinks=[
+  ['Learning path','roadmap'],['Study library','/my-library'],['AI tools','ai-tools'],['Interview practice','interview']
+ ];
+ const teamLinks=[
+  ['Team messages','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Handbook','library'],['Portfolio','portfolio']
+ ];
+ function homeTools(title,id,links,extra=''){
+  return `<details class="card home-extra" id="${id}"><summary>${title}</summary><div class="home-links">${links.map(([label,target])=>
+    target.startsWith('/')?`<a class="btn" href="${target}">${label}</a>`:nav(label,target)).join('')}${extra}</div></details>`;
+ }
  function homeScreen(){
-  const done=completed().length, rec=recommend(), total=MISSIONS.length, projects=PROJECTS.filter(p=>repoDone(p)).length, allDone=done===total;
-  const nextStatus=status(rec);
-  const nextHeading=allDone?'KEEP PRACTISING':nextStatus==='Needs revision'?'REVISE ASSIGNMENT':nextStatus==='In progress'?'CONTINUE LEARNING':'START LEARNING';
-  const nextLabel=allDone?'Review assignment':nextStatus==='Needs revision'?'Revise assignment':nextStatus==='In progress'?'Continue assignment':'Start new assignment';
-  const first=(String(state.name||'Student').trim().split(/\s+/)[0]||'Student');
-  const tiles=[['Learn','roadmap','Learning path'],['Projects','projects','Coding practice'],['My Library','/my-library','Notes & study'],['AI Tools','ai-tools','Mentor & interviews'],['My progress','skills','Skills & results'],['My assignment','workspace','Current task']];
-  const tile=([title,target,caption])=>{const inside='<span class="home-tile-title">'+title+'</span><small>'+caption+'</small><span class="home-arrow" aria-hidden="true">›</span>';return target.startsWith('/')?'<a class="card home-tile" href="'+target+'">'+inside+'</a>':'<button type="button" class="card home-tile" data-go="'+target+'">'+inside+'</button>';};
-  return '<section class="home-heading"><h1>Welcome, '+esc(first)+'</h1><p class="muted">Your internship at a glance</p></section>'+
-   '<section class="card home-next"><div class="eyebrow">'+nextHeading+'</div><h2>'+esc(rec.title)+'</h2><p class="muted">'+esc(rec.id)+' · '+esc(rec.level)+'</p><div class="actions">'+openBtn(rec,nextLabel)+'</div></section>'+
-   '<section class="home-metrics" aria-label="Progress overview"><article class="card"><small>Assignments</small><strong>'+done+' / '+total+'</strong>'+progress(percent(done,total))+'</article><article class="card"><small>Projects</small><strong>'+projects+' / '+PROJECTS.length+'</strong>'+progress(percent(projects,PROJECTS.length))+'</article></section>'+
-   '<section class="home-actions"><h2>Workspace</h2><div class="home-grid">'+tiles.map(tile).join('')+'</div></section>'+
-   '<details class="card home-extra"><summary>More workplace tools</summary><div class="home-links">'+[['All assignments','backlog'],['Team messages','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+
-   '<details class="card home-extra"><summary>Settings & data</summary><p>Progress is stored in this browser. Export or back up your work before switching devices.</p><div class="actions">'+nav('Settings & backups','settings')+'</div></details>'+
-   '<button class="btn home-guide" type="button" data-home-guide>Quick start guide</button>';
+  const done=completed().length, total=MISSIONS.length, rec=recommend(), nextStatus=status(rec);
+  const allDone=done===total, revising=nextStatus==='Needs revision', active=nextStatus==='In progress';
+  const label=allDone?'Review assignment':revising?'Revise assignment':active?'Continue assignment':'Start new assignment';
+  const heading=allDone?'Internship complete':revising?'Needs revision':active?'Assignment in progress':done?'Next assignment':'First assignment';
+  const hint=allDone?'Revisit your final assignment or browse the full list.':
+   revising?'Read your feedback, update your work, and submit it again.':
+   active?'Pick up where you left off and submit your work for feedback.':
+   rec.starter?'Read the brief, write and test your code, then submit your work.':'Read the brief, work through the task, then submit your answer for feedback.';
+  const first=String(state.name||'Student').trim().split(/\s+/)[0]||'Student';
+  return `<div class="internship-home">
+   <div class="home-heading"><h1>Welcome, ${esc(first)}</h1><p class="muted">Your virtual software engineering internship</p></div>
+   <section class="card home-next" aria-labelledby="homeAssignmentTitle">
+    <div class="eyebrow">${heading}</div><h2 id="homeAssignmentTitle">${esc(rec.title)}</h2>
+    <p class="home-assignment-meta muted">${esc(rec.level)} · About ${esc(rec.minutes)} min</p>
+    <p class="home-assignment-hint">${hint}</p>
+    <div class="actions home-next-actions">${openBtn(rec,label)}${nav('All assignments','backlog')}</div>
+   </section>
+   <section class="card home-progress" aria-label="Internship progress">
+    <div><p><strong>${done} of ${total}</strong> assignments complete</p>
+    <progress value="${done}" max="${total}" aria-label="Assignments completed"></progress></div>
+    ${nav('View progress','skills')}
+   </section>
+   <section class="home-tools" aria-labelledby="homeToolsTitle"><h2 id="homeToolsTitle">More to explore</h2>
+    ${homeTools('Study & practice','homeStudy',studyLinks,'<button class="btn" type="button" data-home-guide>Quick start guide</button>')}
+    ${homeTools('Team tools','homeTeam',teamLinks)}
+   </section>
+  </div>`;
  }
  const aiViews=new Set(['ai','reviews','interview']);let aiTestStatus=null,aiStatusPending=false;
  async function readAIStatus(){
@@ -47,7 +70,11 @@
   const crumb=$('#crumb');if(crumb&&names[view])crumb.textContent=names[view];
   if(more.has(view))document.getElementById('moreNav').open=true;
   if(view==='workspace'||view==='repo')root.insertAdjacentHTML('afterbegin','<details class="ux-detail workflow-guide"><summary>How to complete this task</summary><ol><li>Read the brief</li><li>Edit or answer</li><li>Run checks</li><li>Submit or review</li></ol></details>');
-  const active=aiViews.has(view)?'ai-tools':view==='repo'?'projects':view==='workspace'?'roadmap':view;document.querySelectorAll('.mobile-tabs [data-go]').forEach(b=>{b.classList.toggle('active',b.dataset.go===active);if(b.dataset.go===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  const active=aiViews.has(view)?'ai-tools':view==='repo'?'projects':view==='workspace'?'backlog':view;
+  document.querySelectorAll('.sidebar [data-view],.mobile-tabs [data-go]').forEach(b=>{
+   const current=(b.dataset.go||b.dataset.view)===active;
+   b.classList.toggle('active',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
  };
  // Keep the compact header and mobile navigation in sync with the existing app.
  const sidebar=$('#sidebar'), menu=$('#menu'), scrim=$('#navScrim'), account=$('#headerAccount');
