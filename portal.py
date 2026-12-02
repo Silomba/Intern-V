@@ -8,6 +8,7 @@ import ai_service
 import eli_mentor
 import registration
 import operations
+import study_library
 import recovery
 import google_signin
 from contextlib import contextmanager
@@ -22,7 +23,7 @@ if DATABASE_URL:
 ROOT=Path(__file__).resolve().parent
 DB=Path.home()/'.codewitheli'/'portal.sqlite3'
 MAX=3*1024*1024
-STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js','platform-upgrade.js','platform-upgrade.css'}
+STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js','platform-upgrade.js','platform-upgrade.css','study-library.js','study-library.css','study-clock.js'}
 E=lambda s:html.escape(str(s),quote=True)
 class PgConnection:
     def __init__(self,c):self.c=c
@@ -85,7 +86,7 @@ def ai_daily_allowed(u,developer=False,mode=None):
 
 AI_CACHE_LOCK=threading.Lock()
 AI_PENDING=set()
-CACHE_MODES={'task_mentor','code_review','interview_evaluation','interview_turn','interview_batch'}
+CACHE_MODES={'study_explain','study_quiz','task_mentor','code_review','interview_evaluation','interview_turn','interview_batch'}
 def ai_usage_record(mode,event,usage=None):
     if mode not in ai_service.MODES:return
     usage=usage or {}
@@ -175,6 +176,7 @@ class Handler(BaseHTTPRequestHandler):
         # The OAuth callback has no forms and retains no-referrer to protect callback query parameters.
         b=body.encode() if isinstance(body,str) else body;self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer' if urlparse(self.path).path==google_signin.CALLBACK else 'same-origin');self.send_header('X-Frame-Options','DENY');policy="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         path=urlparse(self.path).path
+        if path=='/my-library':policy=policy.replace("connect-src 'none'","connect-src 'self'")
         if path=='/workplace':policy=policy.replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'")
         if CLOUD and path!='/runner.js':policy=policy.replace(" 'unsafe-eval' blob:","")
         if CLOUD:self.send_header('Strict-Transport-Security','max-age=31536000');self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
@@ -221,6 +223,9 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/workplace':
             if not u or u['role']!='student':return self.redirect()
             return self.reply(200,(ROOT/'index.html').read_text().replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'").replace(" 'unsafe-eval' blob:","") if CLOUD else (ROOT/'index.html').read_text().replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'"))
+        if CLOUD and path=='/my-library':
+            if not u or u['role']!='student':return self.redirect('/login')
+            return self.reply(200,layout('My Library',study_library.page(u['id'],E),u).replace('</head>','<link rel="stylesheet" href="/study-library.css"><script defer src="/study-clock.js"></script><script defer src="/study-library.js"></script></head>').replace('Training portal · Synthetic training evidence · No accredited credential','Private study workspace · Study time is a browser estimate'))
         if CLOUD and path=='/api/announcement':
             if not u:return self.json_reply(403,{'error':'Sign in required.'})
             return self.json_reply(200,{'message':operations.announcement(connect)})
@@ -579,6 +584,18 @@ class Handler(BaseHTTPRequestHandler):
             if not row:return self.json_reply(409,{'error':'A newer cloud backup exists. Restore it or choose a manual backup.'})
             return self.json_reply(200,{'updated':row['updated']})
         except (ValueError,TypeError,RecursionError):return self.json_reply(400,{'error':'Invalid workspace snapshot.'})
+    def library_extract(self):
+        u=self.user()
+        if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
+        if self.headers.get_content_type()!='application/json':return self.json_reply(415,{'error':'JSON required.'})
+        try:n=int(self.headers.get('Content-Length','0'))
+        except ValueError:n=0
+        if not 0<n<=1450000:return self.json_reply(413,{'error':'File too large; use a file under 1 MB.'})
+        if not reserve_limit('library-extract:'+str(u['id']),3600,12) or not reserve_limit('library-extract-global',3600,60):return self.json_reply(429,{'error':'Document import limit reached. Try later or use text notes.'})
+        try:
+            content=study_library.extract(json.loads(self.rfile.read(n)))
+            return self.json_reply(200,content)
+        except (ValueError,TypeError,RecursionError) as exc:return self.json_reply(400,{'error':str(exc)[:180] if isinstance(exc,study_library.ImportErrorSafe) else 'Invalid or unsupported document.'})
     def ai_post(self):
         u=self.user()
         if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
@@ -597,6 +614,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed_host():return self.error_page('Invalid host.',403)
         origin=self.headers.get('Origin','');expected=ORIGIN if CLOUD else 'http://'+self.headers.get('Host','')
         if origin!=expected:return self.error_page('Invalid form origin.',403)
+        if CLOUD and urlparse(self.path).path=='/api/library/extract':return self.library_extract()
         if urlparse(self.path).path=='/api/ai/ask':return self.ai_post()
         if urlparse(self.path).path=='/api/reviews':return self.review_submit()
         if urlparse(self.path).path=='/api/mentor/review':return self.review_submit(eli=True)

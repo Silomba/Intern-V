@@ -2,3 +2,5 @@ gunicorn>=23.0,<24
 psycopg[binary]>=3.2,<4
 
 google-auth[requests]>=2.35,<3
+
+pypdf>=5,<7

@@ -10,6 +10,7 @@
   const first=(String(state.name||'Student').trim().split(/\s+/)[0]||'Student');
   return '<section class="welcome-simple"><div><div class="eyebrow">YOUR VIRTUAL INTERNSHIP</div><h1>Welcome, '+esc(first)+'</h1><p>Learn by completing practical engineering work, one assignment at a time.</p></div><span class="simple-pill">Self-paced training</span></section>'+
    '<section class="next-step card"><div><span class="eyebrow">'+(allDone?'KEEP PRACTISING':'YOUR NEXT STEP')+'</span><h2>'+esc(rec.title)+'</h2><p>'+esc(rec.id)+' · '+esc(rec.level)+' · '+esc(TRACKS[rec.track])+'</p><p>Read the task, make your changes, run checks and submit your evidence.</p><div class="actions">'+openBtn(rec,allDone?'Review assignment':'Continue learning')+nav('See learning path','roadmap')+'</div></div><div class="step-progress"><strong>'+done+' / '+total+'</strong><p>Assignments completed</p>'+progress(percent(done,total))+'<p>'+projects+' / '+PROJECTS.length+' project reviews passed</p></div></section>'+
+   '<section class="card study-home"><h2>My Library</h2><p>Import your notes, focus with a study timer and learn with ELI.</p><a class="btn primary" href="/my-library">Open My Library</a></section>'+
    '<section class="simple-section"><h2>What would you like to do?</h2><div class="simple-grid">'+[
     ['Learn','Follow the 12-week roadmap at your own pace.','roadmap','Open learning path'],
     ['Practice coding','Repair existing projects and run regression tests.','projects','Browse projects'],

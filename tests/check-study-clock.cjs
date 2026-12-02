@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),c=require('../study-clock.js');
+let s=c.start('doc',1,0);
+c.tick(s,5000,true);c.tick(s,8000,false);c.tick(s,28000,false);c.tick(s,38000,true);
+assert.equal(s.focused,8000);assert.equal(s.away,30000);assert.equal(s.interruptions.length,1);
+c.tick(s,43000,true);c.pause(s,43000);c.tick(s,53000,true);c.pause(s,53000);
+assert.equal(s.focused,13000);assert.equal(s.paused,10000);
+c.tick(s,58000,true);c.tick(s,80000,true);assert.equal(s.away,52000);assert.equal(s.interruptions.length,2);
+c.finish(s,80000);assert.equal(s.ended,80000);assert.equal(c.metrics(s,90000).away,52000);
+let goal=c.start('x',1,0);for(let t=5000;t<=60000;t+=5000)c.tick(goal,t,true);assert.equal(goal.ended,60000);assert.equal(goal.focused,60000);
+console.log('PASS: focus, interruptions, manual breaks, suspension gaps and goal completion');
