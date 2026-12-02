@@ -15,8 +15,17 @@ with sync_playwright() as p:
     for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js']:page.add_script_tag(content=(root/js).read_text())
     page.locator('#moreNav summary').click()
     assert 'Welcome,' in page.locator('h1').inner_text()
+    assert page.locator('.home-grid .home-tile').count()==6
+    assert page.locator('.home-grid a[href="/my-library"]').is_visible()
+    assert not page.locator('.home-extra').first.evaluate('(el)=>el.open')
+    page.locator('.home-extra summary').first.click()
+    assert page.locator('.home-links [data-go="incident"]').is_visible()
+    page.locator('.home-extra summary').first.click()
     page.locator('#headerAccount summary').click();assert page.locator('#headerAccount').evaluate('(el)=>el.open');page.keyboard.press('Escape');assert not page.locator('#headerAccount').evaluate('(el)=>el.open')
     page.locator('[data-view="ai-tools"]').click();assert page.locator('.ai-hub-card').count()==3
+    assert not page.locator('.ai-hub-card .ux-detail p').first.is_visible()
+    page.locator('.ai-hub-card .ux-detail summary').first.click()
+    assert page.locator('.ai-hub-card .ux-detail p').first.is_visible()
     assert page.locator('[data-view="ai"], [data-view="interview"], [data-view="reviews"]').count()==0
     assert page.locator('#content [data-go="ai"]').count()==1 and page.locator('#content [data-go="interview"]').count()==1
     page.locator('[data-view="roadmap"]').click()

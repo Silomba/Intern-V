@@ -117,3 +117,6 @@ My Library now opens on Documents (or Study for a saved active session). Four ta
 
 ### Balanced written exams
 No student-facing level selector or taxonomy labels. The server requests and validates six distinct questions covering all internal cognitive levels; only questions, marks, answers, rubric and evidence are returned. Insufficient material produces a friendly retry message rather than an incomplete paper. Quick quizzes remain separate.
+
+### Compact workspace UX
+Home shows a single next assignment, two progress metrics, six direct-access tiles and optional tools/settings accordions. Page introductions, optional scenarios, mentor hints, learning instructions, project previews and workflow guidance use expandable native details. Required briefs, acceptance criteria, consent, safety warnings and active controls remain visible. No data, scoring or AI behavior changes.
