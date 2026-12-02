@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),c=require('../study-clock.js');
+const assert=require('node:assert/strict'),c=require('../web/study-clock.js');
 let s=c.start('doc',1,0);
 c.tick(s,5000,true);c.tick(s,8000,false);c.tick(s,28000,false);c.tick(s,38000,true);
 assert.equal(s.focused,8000);assert.equal(s.away,30000);assert.equal(s.interruptions.length,1);

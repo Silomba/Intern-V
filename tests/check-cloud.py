@@ -7,7 +7,8 @@ if os.environ.get("DATABASE_URL"):raise SystemExit("Unset DATABASE_URL before ru
 import io, json, os, sys, tempfile, urllib.parse
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import portal, cloud, registration
+import portal, cloud
+from backend import registration
 from wsgiref.util import setup_testing_defaults
 from wsgiref.validate import validator
 with tempfile.TemporaryDirectory() as tmp:

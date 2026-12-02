@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import eli_mentor
+from backend import eli_mentor
 data={'kind':'assignment','title':'Synthetic','snapshot':{'complete':False,'code':'function f(){\n  return true;\n}','notes':'A short note','tests':[{'label':'Boundary','pass':False,'error':'Expected false'}]}}
 report={'summary':'Boundary failure','verdict':'changes_requested','findings':[{'category':'correctness','severity':'major','title':'Unconditional result','file':'assignment.js','line':2,'evidence':'return true;','recommendation':'Investigate the boundary condition.'}],'next_step':'Run the boundary test.'}
 assert eli_mentor.unpack(eli_mentor.pack(report,data))==report

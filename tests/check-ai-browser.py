@@ -2,7 +2,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os
-root=Path(__file__).resolve().parents[1]
+root=Path(__file__).resolve().parents[1]/'web'
 with sync_playwright() as p:
  opts={'headless':True};exe=os.environ.get('CHROMIUM_PATH')
  if exe:opts['executable_path']=exe

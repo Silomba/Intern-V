@@ -5,7 +5,8 @@ import sys, json, os, tempfile, threading, urllib.request, urllib.parse, urllib.
 from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]));import portal,ai_service
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]));import portal
+from backend import ai_service
 class FakeResponse:
  def __enter__(self):return self
  def __exit__(self,*args):pass

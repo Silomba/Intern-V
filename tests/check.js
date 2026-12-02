@@ -1,5 +1,5 @@
 const fs=require('fs'), vm=require('vm'), assert=require('assert');
-const path=require('path').join(__dirname,'..')+require('path').sep;
+const path=require('path').join(__dirname,'..','web')+require('path').sep;
 const elements=new Map();function get(s){if(!elements.has(s))elements.set(s,{innerHTML:'',textContent:'',value:'',classList:{toggle(){},add(){},remove(){}},addEventListener(){},insertAdjacentHTML(){},focus(){}});return elements.get(s)}
 let stored={}; const context=vm.createContext({console,document:{querySelector:get,querySelectorAll:()=>[],addEventListener(){},createElement(){return {click(){}}}},localStorage:{getItem:k=>stored[k],setItem:(k,v)=>stored[k]=v},window:{scrollTo(){}},setTimeout:()=>1,clearTimeout(){},Date,Blob,URL,confirm:()=>true});
 vm.runInContext(fs.readFileSync(path+'missions.js','utf8'),context);vm.runInContext(fs.readFileSync(path+'app.js','utf8'),context);

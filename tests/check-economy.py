@@ -4,7 +4,8 @@ from pathlib import Path
 from unittest.mock import patch
 if os.environ.get('DATABASE_URL'):raise SystemExit('Unset DATABASE_URL before tests.')
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import portal, ai_service
+import portal
+from backend import ai_service
 with tempfile.TemporaryDirectory() as tmp:
     portal.DB=Path(tmp)/'economy.sqlite3';portal.init();portal.CLOUD=True
     portal.add_user('one','One','ExamplePassword123','student');portal.add_user('two','Two','ExamplePassword123','student')
