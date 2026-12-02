@@ -13,6 +13,20 @@ with sync_playwright() as p:
     page.set_content((root/'index.html').read_text().replace('<meta http-equiv="Content-Security-Policy"','<meta data-disabled="Content-Security-Policy"').replace('defer src=','data-unused='));page.evaluate("Object.defineProperty(window,'localStorage',{value:{_data:{},getItem(k){return this._data[k]||null},setItem(k,v){this._data[k]=v}}});window.scrollTo=()=>{}")
     page.add_style_tag(content='\n'.join((root/css).read_text() for css in ['styles.css','easy-workplace.css','platform-upgrade.css']))
     for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js','platform-upgrade.js']:page.add_script_tag(content=(root/js).read_text())
+    def check_progress(done):
+        bar=page.get_by_role('progressbar',name='Assignments completed',exact=True)
+        total=int(bar.get_attribute('aria-valuemax'))
+        assert bar.get_attribute('aria-valuenow')==str(done)
+        assert bar.get_attribute('aria-valuetext')==f'{done} of {total} assignments complete'
+        assert bar.is_visible()
+        fill=bar.locator('.assignment-progress-fill')
+        if done==0:
+            assert fill.count()==0
+        else:
+            assert abs(fill.bounding_box()['width']-bar.bounding_box()['width']*done/total)<1
+            color='rgb(168, 183, 255)' if page.locator('html').get_attribute('data-theme')=='dark' else 'rgb(32, 91, 70)'
+            assert fill.evaluate('(el)=>getComputedStyle(el).backgroundColor')==color
+
     page.locator('#moreNav summary').click()
     assert 'Welcome,' in page.locator('h1').inner_text()
     assert page.locator('.home-next .eyebrow').inner_text()=='First assignment'
@@ -31,12 +45,13 @@ with sync_playwright() as p:
     assert page.locator('.home-next .eyebrow').inner_text()=='Needs revision'
     page.evaluate('record(recommend()).status="Complete";render("home")')
     assert page.locator('.home-next [data-open]').inner_text()=='Start new assignment'
-    assert page.locator('.home-progress progress').get_attribute('value')=='1'
+    check_progress(1)
     page.evaluate('MISSIONS.forEach(m=>record(m).status="Complete");render("home")')
     assert page.locator('.home-next [data-open]').inner_text()=='Review assignment'
+    check_progress(page.evaluate('MISSIONS.length'))
     page.evaluate('(saved)=>{state=JSON.parse(saved);save();render("home")}',saved_state)
     assert page.locator('.home-next .primary').count()==1
-    assert page.locator('.home-progress progress').get_attribute('value')=='0'
+    check_progress(0)
     assert not page.locator('#homeStudy a[href="/my-library"]').is_visible()
     page.locator('#homeStudy summary').focus()
     page.keyboard.press('Enter')
@@ -66,6 +81,12 @@ with sync_playwright() as p:
     assert page.locator('html').get_attribute('data-theme')=='dark'
     assert page.locator('.home-next').evaluate('(el)=>getComputedStyle(el).borderInlineStartColor')=='rgb(168, 183, 255)'
     assert not page.locator('#homeTeam [data-go="incident"]').is_visible()
+    check_progress(0)
+    page.evaluate('MISSIONS.slice(0,12).forEach(m=>record(m).status="Complete");render("home")')
+    check_progress(12)
+    page.evaluate('MISSIONS.forEach(m=>record(m).status="Complete");render("home")')
+    check_progress(page.evaluate('MISSIONS.length'))
+    page.evaluate('(saved)=>{state=JSON.parse(saved);save();render("home")}',saved_state)
     page.set_viewport_size({'width':1440,'height':900})
     page.locator('#headerAccount summary').click();assert page.locator('#headerAccount').evaluate('(el)=>el.open');page.keyboard.press('Escape');assert not page.locator('#headerAccount').evaluate('(el)=>el.open')
     page.locator('[data-view="ai-tools"]').click();assert page.locator('.ai-hub-card').count()==3
