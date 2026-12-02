@@ -8,7 +8,7 @@ from backend import ai_service
 from backend import eli_mentor
 from backend import registration
 from backend import operations
-from backend import study_library
+from backend import study_library, privacy
 from backend import recovery
 from backend import google_signin
 from contextlib import contextmanager
@@ -170,7 +170,7 @@ def layout(title,body,u=None,auth=False):
         top=f'<details class="account-menu"><summary aria-label="Account options"><span class="avatar">{E(initials)}</span><span class="profile"><strong>{E(u["name"])}</strong><small>{E(u["role"].title())}</small></span><span class="header-chevron" aria-hidden="true"></span></summary><div class="account-popover"><strong>{E(u["name"])}</strong><p class="muted">{E(u["role"].title())} account</p>'+('<p><a href="/profile">My profile</a></p>' if CLOUD else '')+form('/logout','',u,'Sign out')+'</div></details>'
     else:top='<span class="header-beta">'+('Training beta' if CLOUD else 'Local pilot')+'</span>'
     heading='' if auth else f'<div class="pagehead"><div><div class="eyebrow">ACCOUNT &amp; REVIEW</div><h1>{E(title)}</h1></div></div>'
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/easy-workplace.css"><link rel="stylesheet" href="/platform-upgrade.css"><script defer src="/portal.js"></script><script defer src="/platform-upgrade.js"></script></head><body class="account-page"><header class="topbar portal-header"><a href="/portal" class="portal-brand"><span class="brandmark" aria-hidden="true">&lt;/&gt;</span><span class="portal-brand-text"><strong>Intern-V</strong><small>CodeWithEli</small></span></a><div class="topright">{top}</div></header><main class="content" style="max-width:1060px">{heading}{body}<footer>Training portal · Synthetic training evidence · No accredited credential</footer></main></body></html>'''
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/easy-workplace.css"><link rel="stylesheet" href="/platform-upgrade.css"><script defer src="/portal.js"></script><script defer src="/platform-upgrade.js"></script></head><body class="account-page"><header class="topbar portal-header"><a href="/portal" class="portal-brand"><span class="brandmark" aria-hidden="true">&lt;/&gt;</span><span class="portal-brand-text"><strong>Intern-V</strong><small>CodeWithEli</small></span></a><div class="topright">{top}</div></header><main class="content" style="max-width:1060px">{heading}{body}<footer>Training portal · Synthetic training evidence · No accredited credential · <a href="/privacy">Privacy &amp; data</a></footer></main></body></html>'''
 class Handler(BaseHTTPRequestHandler):
     def reply(self,status,body,content='text/html; charset=utf-8',headers=None):
         # Same-origin form pages must preserve the browser's POST Origin. Never send referrers cross-origin.
@@ -201,6 +201,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed_host():return self.error_page('Use the local loopback address.',403)
         path=urlparse(self.path).path;u=self.user()
+        if path=='/privacy':return self.reply(200,layout('Privacy and data',privacy.notice(),u))
         if CLOUD and path in ('/auth/google/start',google_signin.CALLBACK):return self.google_auth(path,u)
         if CLOUD and path in ('/forgot-password','/reset-password'):
             return self.auth_page('forgot' if path=='/forgot-password' else 'reset')

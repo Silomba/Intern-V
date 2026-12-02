@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     status,headers,body=request('/my-library',cookie=cookie)
     assert status==200 and b'My Library' in body and b'study-clock.js' in body and "connect-src 'self'" in headers['Content-Security-Policy']
     assert request('/study-library.js')[0]==200
+    assert request('/privacy')[0]==200
     assert b'Erase library and history' in body
     assert b'6 MB' in body
     assert request('/backend/study_library.py')[0]==404

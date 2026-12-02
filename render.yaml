@@ -29,3 +29,5 @@ services:
         sync: false
       - key: CWE_EMAIL_FROM
         sync: false
+      - key: CWE_STUDENT_EMAIL_VERIFICATION
+        value: 'false'

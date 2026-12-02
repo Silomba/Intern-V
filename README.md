@@ -36,9 +36,12 @@ The production command remains `gunicorn --bind 0.0.0.0:$PORT --workers 1 --thre
 
 - [Deployment guide](docs/DEPLOY.md)
 - [Architecture and maintenance](docs/ARCHITECTURE.md)
+- [Privacy and launch checklist](docs/PRIVACY.md)
 - [Historical feature notes](docs/LEGACY_README.md)
 - [ELI Mentor](docs/ELI_MENTOR.md)
 - [Google Sign-In](docs/GOOGLE_SIGNIN.md)
 - [UX release](docs/UX_RELEASE.md)
 
 Run tests from the repository root. See [.github/workflows/account-tests.yml](.github/workflows/account-tests.yml) for the full suite. Use synthetic data and disposable databases only.
+
+My Library accepts files up to 6 MiB (6,291,456 bytes). Text extraction is still subject to page, text, memory and time limits. Student email verification remains disabled by default.

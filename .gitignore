@@ -9,3 +9,13 @@ __pycache__/
 *.db-*
 .venv/
 venv/
+
+# Personal uploads, exports and local configuration
+uploads/
+exports/
+*.pem
+*.key
+*.p12
+*.pfx
+intern-v-library*.json
+*.log
