@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert action('student','other','delete','Student1')[0]==400
     assert action('student','student','delete','Student1',confirmation='wrong')[0]==400
     assert action('student','student','delete','Student1',ack='')[0]==400
-    assert action('student','student','delete','Student1',mode='')[0]==400
+    assert action('student','student','','Student1')[0]==400
     with portal.connect() as c:
         assert c.execute('SELECT 1 FROM users WHERE id=?',(s,)).fetchone()
         assert c.execute('SELECT 1 FROM backups WHERE user_id=?',(s,)).fetchone()
