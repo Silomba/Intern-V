@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp:
         c.execute('INSERT INTO backups VALUES(?,?,?)',(s,'{}',123))
         e=c.execute('INSERT INTO evidence(user_id,label,data) VALUES(?,?,?) RETURNING id',(s,'Synthetic','{}')).fetchone()['id']
         c.execute('INSERT INTO reviews(evidence_id,mentor_id,feedback) VALUES(?,?,?)',(e,m,'Review'))
-        c.execute("INSERT INTO eli_reviews(evidence_id,feedback,source,created) VALUES(?,?,'local',0)",(e,'ELI'))
+        c.execute("INSERT INTO eli_reviews(evidence_id,feedback,source,created) VALUES(?,?,'local',0)",(e,'AI'))
         c.execute('INSERT INTO activity_days VALUES(?,?)',(s,1))
         c.execute('INSERT INTO ai_response_cache VALUES(?,?,?,?)',(s,'sample','{}',9999999999))
     assert request('/account-data')[0]==303

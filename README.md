@@ -38,7 +38,7 @@ The production command remains `gunicorn --bind 0.0.0.0:$PORT --workers 1 --thre
 - [Architecture and maintenance](docs/ARCHITECTURE.md)
 - [Privacy and launch checklist](docs/PRIVACY.md)
 - [Historical feature notes](docs/LEGACY_README.md)
-- [ELI Mentor](docs/ELI_MENTOR.md)
+- [AI Mentor](docs/ELI_MENTOR.md)
 - [Google Sign-In](docs/GOOGLE_SIGNIN.md)
 - [UX release](docs/UX_RELEASE.md)
 

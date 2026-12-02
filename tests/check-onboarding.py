@@ -51,7 +51,7 @@ try:
         for i in range(5):signed.locator('[data-tour=next]').click()
         assert 'modules and notes' in signed.locator('#tourTitle').inner_text()
         signed.locator('[data-tour=next]').click()
-        assert 'ELI' in signed.locator('#tourTitle').inner_text()
+        assert 'AI' in signed.locator('#tourTitle').inner_text()
         signed.locator('[data-tour=skip]').click()
         saved=signed.evaluate('localStorage._data');signed.close()
         signed=b.new_page();load(signed,saved,cloud_account=True)
