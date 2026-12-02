@@ -35,7 +35,9 @@
    </section>
    <section class="card home-progress" aria-label="Internship progress">
     <div><p><strong>${done} of ${total}</strong> assignments complete</p>
-    <progress value="${done}" max="${total}" aria-label="Assignments completed"></progress></div>
+    <div class="assignment-progress-track" role="progressbar" aria-label="Assignments completed" aria-valuemin="0" aria-valuenow="${done}" aria-valuemax="${total}" aria-valuetext="${done} of ${total} assignments complete">
+     ${done>0?`<span class="assignment-progress-fill" style="width:${100*done/total}%"></span>`:''}
+    </div></div>
     ${nav('View progress','skills')}
    </section>
    <section class="home-tools" aria-labelledby="homeToolsTitle"><h2 id="homeToolsTitle">More to explore</h2>

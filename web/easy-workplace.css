@@ -65,8 +65,16 @@ html[data-theme=dark] .internship-home .home-next{border-inline-start-color:var(
 .home-next-actions{margin:17px 0 0}
 .home-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 18px}
 .home-progress p{margin:0 0 5px}
-.home-progress progress{display:block;width:100%;height:10px;accent-color:var(--green)}
-html[data-theme=dark] .home-progress progress{color-scheme:dark}
+.assignment-progress-track{height:8px;overflow:hidden;border-radius:999px;background:#dce5e1}
+.assignment-progress-fill{display:block;height:100%;border-radius:inherit;background:#205b46}
+html[data-theme=dark] .assignment-progress-track{background:#3c4962}
+html[data-theme=dark] .assignment-progress-fill{background:#a8b7ff}
+@media(forced-colors:active){
+ .assignment-progress-track{forced-color-adjust:none;background:Canvas;outline:1px solid CanvasText}
+ .assignment-progress-fill{background:Highlight}
+ html[data-theme=dark] .assignment-progress-track{background:Canvas}
+ html[data-theme=dark] .assignment-progress-fill{background:Highlight}
+}
 .home-tools{display:grid;gap:8px}
 .home-tools h2{font-size:16px;margin:2px 0}
 .home-extra{padding:0;min-width:0}
