@@ -69,6 +69,52 @@ def grounded_quote(source,quote):
     # PDF extraction varies in whitespace; accept only a contiguous source match after whitespace normalization.
     return isinstance(quote,str) and 10<=len(quote.strip())<=300 and ' '.join(quote.split()) in ' '.join(source.split())
 
+EXAM_VERBS=('Define','Explain','Apply','Analyze','Evaluate','Design')
+EXAM_MARKS=(2,4,4,6,6,8)
+def exam_passages(source):
+    # Every character is included; use numbered source blocks, not model-generated quotations.
+    passages=[];start=0
+    while start<len(source):
+        end=min(start+1000,len(source))
+        if end<len(source):
+            cut=max(source.rfind('\n',start,end),source.rfind(' ',start,end))
+            if cut>start+500:end=cut+1
+        passages.append({'id':len(passages)+1,'text':source[start:end]})
+        start=end
+    return passages
+
+def exam_result(answer,passages):
+    def fail(category):raise ValueError(category)
+    try:items=json.loads(answer)['questions']
+    except (ValueError,TypeError,KeyError):fail('json')
+    if not isinstance(items,list) or len(items)!=6:fail('question_count')
+    indexed={};seen=set()
+    for item in items:
+        if not isinstance(item,dict):fail('item_type')
+        q=item.get('question');model_answer=item.get('modelAnswer');criteria=item.get('criteria');source=item.get('source')
+        if not isinstance(q,str) or not 1<=len(q.strip())<=600:fail('question')
+        # Harmless differences in capitalization and leading question numbers are normalized.
+        q=re.sub(r'^\s*(?:\d+[.)]\s*)?','',q).strip()
+        match=re.match(r'^([A-Za-z]+)\b',q)
+        verb=match.group(1).capitalize() if match else ''
+        if verb=='Analyse':verb='Analyze'
+        if verb not in EXAM_VERBS or verb in indexed:fail('command_coverage')
+        q=verb+q[match.end():]
+        if q.casefold() in seen:fail('duplicate')
+        seen.add(q.casefold())
+        if not isinstance(model_answer,str) or not 1<=len(model_answer.strip())<=750:fail('model_answer')
+        if not isinstance(criteria,list) or not 1<=len(criteria)<=4 or any(not isinstance(c,str) or not 1<=len(c.strip())<=200 for c in criteria):fail('criteria')
+        if isinstance(source,str) and re.fullmatch(r'[1-9]\d{0,3}',source):source=int(source)
+        if type(source) is not int or not 1<=source<=len(passages):fail('source_reference')
+        if re.search(r"\bbloom(?:'s)?\b|\btaxonomy\b",' '.join([q,model_answer]+criteria),re.I):fail('internal_label')
+        marks=EXAM_MARKS[EXAM_VERBS.index(verb)]
+        # Ensure every criterion receives at least one mark. Basic recall is worth at least the criterion count.
+        marks=max(marks,len(criteria))
+        each,extra=divmod(marks,len(criteria))
+        indexed[verb]={'question':q,'marks':marks,'modelAnswer':model_answer.strip(),'rubric':[{'criterion':c.strip(),'marks':each+(i<extra)} for i,c in enumerate(criteria)],'evidence':passages[source-1]['text'].strip()}
+    if set(indexed)!=set(EXAM_VERBS):fail('command_coverage')
+    return [indexed[verb] for verb in EXAM_VERBS]
+
 def ask(uid, payload, *, developer=False):
     if not configured():raise AIError(configuration_error(),503)
     if not isinstance(payload,dict) or payload.get('consent') is not True:raise AIError('Explicit consent is required.')
@@ -89,8 +135,11 @@ def ask(uid, payload, *, developer=False):
         if mode=='study_explain':
             question='Explain this excerpt in clear language, with key ideas, definitions and a brief recap. Distinguish any illustrative analogy from the source.'
         elif mode=='study_exam':
-            question='Generate a balanced six-question written practice examination, progressing from recall to understanding, application, analysis, evaluation and creation. Use the levels internally only; never mention the taxonomy or label the cognitive categories in student-facing question text, answers or rubrics.'
-            instructions+=' Return only JSON with key questions, an array of exactly six distinct objects, one for each of the six levels in order of increasing cognitive demand with exactly level, command, question, marks, modelAnswer, rubric, evidence. level must be remember, understand, apply, analyze, evaluate or create. Commands: remember (Define, List, Identify, Recall, State); understand (Explain, Describe, Summarize, Compare); apply (Apply, Demonstrate, Calculate, Use); analyze (Analyze, Analyse, Differentiate, Examine); evaluate (Evaluate, Justify, Critique, Assess); create (Create, Design, Develop, Propose). Begin the question with that command. Use 2–10 integer marks, a nonempty model answer under 750 characters, a marking rubric array of 1–5 objects, each with exactly criterion (nonempty string under 200 characters) and marks (positive integer), totaling marks, and a supporting verbatim quotation of 10–300 characters (whitespace may be normalized). Questions under 600 characters. For create and evaluate, give sample approaches/criteria, not a single uniquely correct answer. Use only the excerpt; make any hypothetical scenario explicitly hypothetical with sufficient premises. Do not invent missing facts. If the source is too limited for all six, return an empty questions array instead of fabricating material. For higher-order questions, use meaningful hypothetical scenarios and ask learners to reason using the supplied concepts; do not merely change the command word. Keep model answers and rubrics concise.'
+            passages=exam_passages(excerpt)
+            context={'passages':passages}
+            question='Read ALL numbered passages and create six different written examination questions, using one of each required opening verb: Define, Explain, Apply, Analyze, Evaluate, Design.'
+            instructions+=' Return JSON only: {"questions":[{"question":"Define ...","modelAnswer":"...","criteria":["...","..."],"source":1}]}. Exactly six questions. Begin each question with one of the six required verbs, once each. Use the whole document and different topics from across its length. Each question must have a concise suggested answer (max 750 characters), 1–4 short marking criteria (max 200 characters each), and the integer number of a supplied passage that supports the question. No quotes, level labels, marks, or additional fields are needed. The application assigns marks. For Apply, Analyze, Evaluate and Design, require reasoning about the concepts and use clearly hypothetical scenarios when needed. Do not invent source facts. If material is genuinely insufficient, return {"questions":[]}.'
+
         else:
             question='Create five distinct factual multiple-choice questions from this excerpt, or fewer if the text does not support five.'
             instructions+=' Return only JSON with key questions, an array of 1–5 objects each with exactly question, options (four distinct nonempty strings), correct (zero-based integer index), explanation, and evidence (a verbatim quotation of 10–300 characters from the excerpt (whitespace may be normalized) supporting the correct answer). Keep questions and options under 300 characters and explanations under 500. No ambiguous options or unsupported facts.'
@@ -213,31 +262,15 @@ def ask(uid, payload, *, developer=False):
             fence=re.fullmatch(r'```(?:json)?\s*(.*?)\s*```',answer,re.S|re.I)
             if fence:answer=fence.group(1)
         if mode=='study_exam':
-            if result.get('status')!='completed':raise AIError('Examination generation incomplete. Try a shorter section.',502)
-            try:
-                items=json.loads(answer)['questions']
-                words={'remember':('Define','List','Identify','Recall','State'),'understand':('Explain','Describe','Summarize','Compare'),'apply':('Apply','Demonstrate','Calculate','Use'),'analyze':('Analyze','Analyse','Differentiate','Examine'),'evaluate':('Evaluate','Justify','Critique','Assess'),'create':('Create','Design','Develop','Propose')}
-                if not isinstance(items,list) or len(items)!=6:raise ValueError()
-                seen=set();levels=set()
-                for item in items:
-                    if not isinstance(item,dict) or set(item)!={'level','command','question','marks','modelAnswer','rubric','evidence'}:raise ValueError()
-                    lv=item['level'];cmd=item['command'];marks=item['marks']
-                    if not isinstance(lv,str) or lv not in words or lv in levels or cmd not in words[lv] or type(marks) is not int or not 2<=marks<=10:raise ValueError()
-                    for key,limit in (('question',600),('modelAnswer',750),('evidence',300)):
-                        if not isinstance(item[key],str) or not 1<=len(item[key].strip())<=limit:raise ValueError()
-                    if not item['question'].strip().startswith(cmd+' ') or not grounded_quote(excerpt,item['evidence']):raise ValueError()
-                    rubric=item['rubric']
-                    if not isinstance(rubric,list) or not 1<=len(rubric)<=5 or any(not isinstance(x,dict) or set(x)!={'criterion','marks'} or not isinstance(x['criterion'],str) or not 1<=len(x['criterion'].strip())<=200 or type(x['marks']) is not int or not 1<=x['marks']<=10 for x in rubric) or sum(x['marks'] for x in rubric)!=marks:raise ValueError()
-                    if item['question'].strip().casefold() in seen:raise ValueError()
-                    seen.add(item['question'].strip().casefold());levels.add(lv)
-                    student_text=' '.join([item['question'],item['modelAnswer']]+[x['criterion'] for x in rubric])
-                    if re.search(r"\bbloom\b|\btaxonomy\b",student_text,re.I):raise ValueError()
-                if levels!=set(words):raise ValueError()
-                items.sort(key=lambda item:list(words).index(item['level']))
-            except (ValueError,TypeError,KeyError):
-                logging.warning('AI validation failed mode=study_exam category=invalid_structure_or_evidence')
-                raise AIError('AI could not generate a complete supported examination. Retry or use more detailed notes.',502) from None
-            visible=[{k:v for k,v in item.items() if k not in ('level','command')} for item in items]
+            if result.get('status')!='completed':
+                logging.warning('AI validation failed mode=study_exam category=incomplete')
+                raise AIError('AI did not finish the examination. Try again.',502)
+            try:visible=exam_result(answer,passages)
+            except (ValueError,TypeError,KeyError) as exc:
+                category=str(exc)
+                allowed={'json','question_count','item_type','question','command_coverage','duplicate','model_answer','criteria','source_reference','internal_label'}
+                logging.warning('AI validation failed mode=study_exam category=%s',category if category in allowed else 'invalid_format')
+                raise AIError('AI could not complete a balanced examination. Try again or use more detailed notes.',502) from None
             return {'questions':visible,'model':selected_model,'provider':active,'incomplete':False}
         if mode=='study_quiz':
             if result.get('status')!='completed':raise AIError('Study quiz incomplete. Try another section.',502)
