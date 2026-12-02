@@ -51,6 +51,9 @@ with sync_playwright() as p:
     assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
     page.locator('#interviewAnswer').fill('A stack uses LIFO; a queue uses FIFO.')
     page.locator('[data-work="interviewnext"]').click()
+    assert page.locator('.interview-feedback').count()==1
+    assert page.get_by_text('Model answer',exact=True).count()==1
+    page.locator('[data-work="interviewcontinue"]').click()
     assert page.get_by_text('Offline · Question 2 of 10',exact=True).count()==1
     assert page.evaluate('state.interview.cs01.answer.includes("LIFO")')
     page.locator('#interviewAnswer').fill('My draft response')
@@ -59,11 +62,13 @@ with sync_playwright() as p:
     for _ in range(9):page.locator('[data-work="interviewskip"]').click()
     assert page.get_by_text('Interview complete',exact=True).count()==1
     assert page.evaluate('interviewCount()===1')
+    assert page.locator('.interview-report-score').count()==1
+    assert page.evaluate('state.interviewSession.answers.length===10')
     page.locator('[data-work="interviewstart"]').click()
     assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
     assert page.evaluate('state.interviewSession.ids[0]==="cs06"')
     # Mock live provider: verify the next request includes the preceding answer.
-    page.evaluate("""()=>{window.CWE_ACCOUNT={id:1,name:'Fixture'};window.confirm=()=>true;window.interviewRequests=[];window.fetch=async(url,opt)=>{if(url.endsWith('/status'))return {ok:true,json:async()=>({enabled:true,csrf:'fixture'})};const sent=JSON.parse(opt.body);window.interviewRequests.push(sent);return {ok:true,json:async()=>({question:sent.context.number===1?'How does a hash table handle collisions?':'When would you prefer a tree to a hash table?',topic:'Data structures',difficulty:sent.context.number===1?'foundation':'intermediate',model:'mock'})}};state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',roundId:'fixture'};render();}""")
+    page.evaluate("""()=>{window.CWE_ACCOUNT={id:1,name:'Fixture'};window.confirm=()=>true;window.interviewRequests=[];window.fetch=async(url,opt)=>{if(url.endsWith('/status'))return {ok:true,json:async()=>({enabled:true,csrf:'fixture'})};const sent=JSON.parse(opt.body);window.interviewRequests.push(sent);if(sent.mode==='interview_evaluation')return {ok:true,json:async()=>({evaluation:{score:90,feedback:'Correct techniques.',modelAnswer:'Chaining and open addressing handle collisions.',improvement:'Explain trade-offs.'},provider:'mock',model:'mock'})};return {ok:true,json:async()=>({question:sent.context.number===1?'How does a hash table handle collisions?':'When would you prefer a tree to a hash table?',topic:'Data structures',difficulty:sent.context.number===1?'foundation':'intermediate',model:'mock'})}};state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',roundId:'fixture'};render();}""")
     page.locator('[data-work="interviewretry"]').click()
     page.get_by_text('How does a hash table handle collisions?',exact=True).wait_for()
     page.locator('#interviewAnswer').fill('Live draft before switching')
@@ -79,9 +84,13 @@ with sync_playwright() as p:
     page.locator('[data-work="interviewsource"][data-val="live"]').click()
     page.locator('#interviewAnswer').fill('Use chaining or open addressing.')
     page.locator('[data-work="interviewlivenext"]').click()
+    page.locator('.interview-feedback').wait_for()
+    assert page.locator('.interview-feedback').get_by_text('90%',exact=True).count()==1
+    assert page.evaluate('interviewRequests[1].mode==="interview_evaluation"')
+    page.locator('[data-work="interviewcontinue"]').click()
     page.get_by_text('When would you prefer a tree to a hash table?',exact=True).wait_for()
-    assert page.evaluate('interviewRequests[1].context.recentAnswers[0].answer==="Use chaining or open addressing."')
-    assert page.evaluate('interviewRequests[1].context.previousQuestions.includes("How does a hash table handle collisions?")')
+    assert page.evaluate('interviewRequests[2].context.recentAnswers[0].answer==="Use chaining or open addressing."')
+    assert page.evaluate('interviewRequests[2].context.previousQuestions.includes("How does a hash table handle collisions?")')
     page.evaluate("window.fetch=async(url,opt)=>url.endsWith('/status')?{ok:true,json:async()=>({enabled:true,csrf:'fixture'})}:{ok:false,json:async()=>({error:'Mock quota exhausted'})}")
     page.locator('[data-work="interviewliveskip"]').click()
     page.get_by_text('Mock quota exhausted',exact=True).wait_for()

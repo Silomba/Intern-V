@@ -40,6 +40,15 @@ with patch.dict(os.environ,{'CWE_AI_PROVIDER':'groq','CWE_AI_MODEL':'openai/gpt-
  with patch.object(ai_service.urllib.request,'build_opener',return_value=Provider(json.dumps(question),True)):
   assert ai_service.ask(999,interview,developer=True)['question']==question['question']
   reject({**interview,'context':{**interview['context'],'previousQuestions':[question['question']]}},502)
+ evaluation={**payload,'mode':'interview_evaluation','context':{'interviewQuestion':'What is a stack?','submittedAnswer':'A LIFO data structure.'}}
+ grade={'score':95,'feedback':'Accurate ordering.','modelAnswer':'A stack uses LIFO.','improvement':'Add an example.'}
+ with patch.object(ai_service.urllib.request,'build_opener',return_value=Provider(json.dumps(grade),True)):
+  assert ai_service.ask(999,evaluation,developer=True)['evaluation']==grade
+ with patch.object(ai_service.urllib.request,'build_opener',return_value=Provider(json.dumps({**grade,'score':101}),True)):
+  reject(evaluation,502)
+ with patch.object(ai_service.urllib.request,'build_opener',return_value=Provider(json.dumps({**grade,'score':True}),True)):
+  reject(evaluation,502)
+ reject({**evaluation,'context':{'interviewQuestion':'What is a stack?','submittedAnswer':''}},400)
  review={**payload,'mode':'code_review'}
  report={'summary':'Check tests','verdict':'insufficient_evidence','findings':[],'next_step':'Record tests.'}
  with patch.object(ai_service.urllib.request,'build_opener',return_value=Provider(json.dumps(report),True)):

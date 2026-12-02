@@ -92,6 +92,103 @@ const INTERVIEW_LENGTH=10;
  function interviewSoundControl(){return '<div class="interview-sound-bar"><button type="button" class="btn interview-sound-toggle" data-work="interviewsound" aria-pressed="'+interviewSound+'">Sound: '+(interviewSound?'On':'Off')+'</button><span class="muted">Short cues for questions, Next and Skip.</span></div>'}
  function toggleInterviewSound(){interviewSound=!interviewSound;try{localStorage.setItem(interviewSoundKey,interviewSound?'on':'off')}catch{}if(interviewSound){unlockInterviewAudio();const audio=interviewAudio;if(audio){try{Promise.resolve(audio.resume()).then(()=>interviewCue('ready')).catch(()=>{})}catch{}}}else if(interviewAudio){try{interviewAudio.suspend().catch(()=>{})}catch{}}const button=document.querySelector('[data-work="interviewsound"]');if(button){button.setAttribute('aria-pressed',String(interviewSound));button.textContent='Sound: '+(interviewSound?'On':'Off');}}
 
+
+const INTERVIEW_RUBRICS={"cs01":["A stack is last in, first out (LIFO), e.g. undo or a call stack. A queue is first in, first out (FIFO), e.g. a print queue or scheduling.",["stack.{0,45}(lifo|last in.{0,8}first out)","queue.{0,45}(fifo|first in.{0,8}first out)","undo|call stack|backtrack","print|schedul|breadth.first|task queue"],"stack.{0,18}(fifo|first in.{0,8}first out)|queue.{0,18}(lifo|last in.{0,8}first out)"],"cs02":["A variable stores a value that can change; a constant cannot be reassigned; a data type defines permitted values and operations.",["variable.{0,60}(chang|reassign|mutab)","constant.{0,60}(cannot|can't|fixed|unchang|immutable|not chang)","type.{0,70}(value|operation|integer|string|boolean)"]],"cs03":["Big O describes asymptotic growth. Linear search checks elements sequentially, O(n); binary search halves a sorted range, O(log n).",["growth|asymptotic|complexity","linear.{0,60}(o\\s*\\(\\s*n\\s*\\)|sequential|one by one)","binary.{0,75}(log|halv|divide)","sort"]],"cs04":["A primary key uniquely identifies each row. A foreign key references a key in another (or the same) table and supports referential integrity.",["primary.{0,65}(unique|identif)","foreign.{0,75}(referenc|link|another table)","integrity|relationship"]],"cs05":["TCP is connection-oriented and provides reliable ordered delivery, e.g. web traffic. UDP is connectionless with no delivery guarantee, e.g. real-time media.",["tcp.{0,75}(reliab|connection.oriented|ordered)","udp.{0,75}(connectionless|unreliab|no guarantee|not guarantee|low latency)","http|web|file transfer","stream|gaming|dns|voip|real.time"]],"cs06":["A process has its own address space and resources. Threads execute within a process and share its memory/resources, with separate stacks and execution state.",["process.{0,80}(address space|own memory|independent|resources)","thread.{0,80}(share|within|same process)","stack|execution|concurr"]],"cs07":["Encapsulation hides internal state behind controlled interfaces, e.g. private fields. Polymorphism lets a common interface invoke different implementations, e.g. overriding a method.",["encapsulation.{0,95}(hid|private|access|protect)","polymorphism.{0,95}(overrid|different|interface|many forms)","getter|setter|private|bank account","overrid|shape|animal|interface"]],"cs08":["Use a hash set while scanning: if an item is already present, report a duplicate. Expected O(n) time and O(n) extra space; sorting is another O(n log n) approach.",["hash set|hashset|set|dictionary|hash map|sort","duplicate|seen|already|repeat","o\\s*\\(\\s*n(?:\\s*log\\s*n)?\\s*\\)|linear time","space|memory"]],"cs09":["Normalization reduces redundancy and update anomalies by organizing tables around dependencies. Denormalization may improve read performance at the cost of redundancy and consistency maintenance.",["redundan|duplicat|anomal","dependenc|normal form|separate table","read performance|faster|join|query speed","trade.off|consisten|redundan"]],"cs10":["A race condition occurs when results depend on timing of concurrent shared-state access. Protect updates with locks, atomic operations, or transactions.",["race|timing|interleav","shared|concurrent","lock|mutex|synchroniz|atomic|transaction"]],"cs11":["Deadlock occurs when threads wait indefinitely for resources held by each other. Prevent circular wait with a consistent lock acquisition order.",["wait|blocked","each other|circular|cycle|mutual","lock order|ordering|timeout|avoid hold|single lock"]],"cs12":["DNS resolves the host; a connection is established; TLS authenticates the server and negotiates encryption; HTTP request/response exchanges data.",["dns|resolv","tcp|connection|quic","tls|certificate|encrypt","http|request|response"]],"cs13":["A hash table has expected O(1) lookup but no inherent sorted order. A balanced search tree supports O(log n) operations and ordered traversal/range queries.",["hash.{0,90}(o\\s*\\(\\s*1\\s*\\)|constant|fast)","tree.{0,90}(log|ordered|sorted)","range|order|sort"]],"cs14":["ACID means atomicity, consistency, isolation, durability. Isolation controls visibility/interleaving of concurrent transactions and helps prevent anomalies, depending on isolation level.",["atomicity","consistency","isolation","durability","concurr|dirty read|serializ|anomal"]],"cs15":["Use Dijkstra for nonnegative weights. With negative edges use Bellman–Ford (detect reachable negative cycles); a reachable negative cycle can make shortest paths undefined.",["dijkstra","bellman.{0,5}ford","negative cycle|cycle"]],"se01":["Functional requirements describe what the system does, e.g. register a student. Non-functional requirements describe quality constraints, e.g. respond within two seconds.",["functional.{0,70}(what|feature|behavio|function)","non.functional.{0,90}(quality|performance|security|constraint|reliab)","register|login|search|payment|feature","second|response time|availability|performance|security"]],"se02":["Unit tests check isolated units, integration tests check interactions between components, and system tests exercise the complete system against requirements.",["unit.{0,70}(isolat|function|component|class|individual)","integration.{0,70}(interact|together|interface|communicat)","system.{0,70}(complete|whole|entire|end.to.end)"]],"se03":["Branches isolate changes from the main line. Pull requests propose merging changes, enable review and automated checks before integration.",["branch.{0,75}(isolat|separate|independent|parallel)","pull request.{0,85}(review|merge|propos)","review|check|test"]],"se04":["Waterfall is sequential and suits stable well-defined requirements. Iterative development delivers and improves in cycles, accommodating feedback and changing requirements.",["waterfall.{0,90}(sequential|phase|linear|stable|fixed)","iterative.{0,90}(cycle|increment|repeat|feedback)","stable|fixed|regulat","chang|uncertain|feedback"]],"se05":["Separation of concerns divides responsibilities into focused modules, reducing coupling and improving maintainability, testing and independent changes.",["responsibilit|concern|module","coupl|independent","maintain|test|reus|chang"]],"se06":["REST is an architectural style for resource-oriented interfaces. HTTP methods express actions (GET reads, POST creates, etc.); status codes indicate outcomes (200 success, 404 missing).",["resource|stateless","get|post|put|delete|patch","200|201|400|404|status code"]],"se07":["Authentication verifies identity; authorization determines permitted actions/resources. Both are needed to prevent impersonation and unauthorized access.",["authentication.{0,75}(identity|who|verif|login)","authorization.{0,75}(permission|access|allowed|rights|can do)","unauthoriz|protect|security|imperson"]],"se08":["Reproduce with exact inputs and environment; inspect logs and compare release changes; isolate the smallest failing case; fix and run regression tests.",["reproduc|repeat","log|diff|commit|release","isolat|bisect|minimal","test|verify|regression"]],"se09":["Regression testing detects breakage in existing behavior after changes. Select affected dependencies, integration paths, high-risk scenarios and previously failing tests.",["existing|previous|break|unintended","dependenc|impact|affected","risk|integration|critical|boundary"]],"se10":["A monolith is one deployable application; microservices are independently deployable services. Balance operational complexity, latency, team autonomy, data consistency and scaling.",["monolith.{0,90}(single|one|together)","microservice.{0,90}(independent|separate|distributed)","scal|deploy|autonomy","complexity|network|latency|consisten"]],"se11":["CI integrates changes frequently with automated builds/tests. Continuous delivery keeps changes releasable through automated pipelines, gates and repeatable deployments.",["integrat|merge|frequent","build|test|automat","delivery|deploy|releas","pipeline|gate|rollback|risk"]],"se12":["Use parameterized queries/prepared statements, avoid concatenating untrusted SQL, apply least privilege and verify with authorized negative tests.",["parameteriz|prepared statement|bound param","concatenat|untrusted|input","least privilege|permissions","test|verify|negative"]],"se13":["Use an idempotency key and unique constraint, atomically store the first result and return it for retries; test duplicate and concurrent requests.",["idempotency key|unique key|request id","unique|atom|transaction","same result|return|replay","test|concurrent|retry"]],"se14":["Inspect latency, errors, throughput and resource metrics; compare changes and isolate bottlenecks. Apply a reversible mitigation and verify recovery.",["metric|latency|error|throughput","log|trace|bottleneck","rollback|scale|rate limit|mitigat","verify|monitor|recovery"]],"se15":["Use a unique student/course enrollment constraint, transactional capacity checks with locking or atomic updates, prerequisite validation and concurrent/boundary tests.",["unique|duplicate","transaction|lock|atomic|serializ","capacity|overbook|seat","test|concurrent|boundary"]]};
+function localInterviewEvaluation(id,answer){
+ const rubric=INTERVIEW_RUBRICS[id];if(!rubric)return null;
+ const text=String(answer).toLowerCase().replace(/[-–—]/g,' ').replace(/\s+/g,' ');
+ const matched=rubric[1].filter(pattern=>new RegExp(pattern,'i').test(text)).length;
+ const contradiction=!!rubric[2]&&new RegExp(rubric[2],'i').test(text);
+ // Negated concept statements and explicit reversal are not counted as confident matches.
+ const uncertain=/\b(?:not|never|isn't|aren't|doesn't|don't)\b.{0,18}\b(?:lifo|fifo|unique|reliable|atomicity|isolation)\b/i.test(text);
+ let score=Math.round(100*matched/rubric[1].length);if(contradiction)score=Math.min(score,25);else if(uncertain)score=Math.min(score,75);
+ return {score,feedback:contradiction?'The response appears to reverse key concepts. Compare the definitions below.':matched===rubric[1].length&&!uncertain?'All expected concept groups were detected. Review the model answer for accuracy and completeness.':matched?'Detected '+matched+' of '+rubric[1].length+' expected concept groups. Some ideas may be missing, expressed differently or incorrect.':'No expected concept groups were detected. This does not prove your explanation is wrong.',modelAnswer:rubric[0],improvement:'Compare your explanation with the model answer, then practice explaining each concept in your own words.',source:'local'};
+}
+function interviewStyle(s){return state.mode==='assessment'?'mock':s?.style==='mock'?'mock':'practice'}
+function newInterviewStyle(){return state.mode==='assessment'?'mock':state.interviewStyle==='mock'?'mock':'practice'}
+function interviewStyleControl(){
+ const s=state.interviewActive==='live'?liveSession():interviewSession(),active=s?interviewStyle(s):newInterviewStyle(),locked=!!s&&s.index<INTERVIEW_LENGTH&&(s.index>0||!!s.pending||interviewBusy);
+ return '<section class="interview-style-bar" aria-label="Feedback timing"><strong>Interview style</strong><div role="group" aria-label="Interview style">'+['practice','mock'].map(x=>'<button type="button" class="btn '+(active===x?'primary':'')+'" data-work="interviewstyle" data-val="'+x+'" aria-pressed="'+(active===x)+'" '+(locked||interviewBusy||state.mode==='assessment'?'disabled':'')+'>'+(x==='practice'?'Practice':'Mock interview')+'</button>').join('')+'</div><p class="muted">'+(state.mode==='assessment'?'Independent assessment: feedback only at the end.':locked?'Style is fixed for this session.':active==='practice'?'See feedback after each submitted answer.':'See feedback only after completing all questions.')+'</p></section>';
+}
+function setInterviewStyle(style){
+ if(!['practice','mock'].includes(style)||state.mode==='assessment'||interviewBusy)return;
+ const s=state.interviewActive==='live'?liveSession():interviewSession();
+ if(s&&s.index<INTERVIEW_LENGTH&&(s.index>0||s.pending))return;
+ state.interviewStyle=style;if(s&&s.index<INTERVIEW_LENGTH)s.style=style;save();renderInterviewOnly();
+}
+function interviewResultLabel(e){return !e?'Not evaluated':e.source==='local'?(e.score>=80?'Strong concept match':e.score>=40?'Partial concept match':'Low concept match'):(e.score>=80?'Correct':e.score>=40?'Partially correct':'Incorrect')}
+function validInterviewEvaluation(e){return e&&Number.isInteger(e.score)&&e.score>=0&&e.score<=100&&['feedback','modelAnswer','improvement'].every(k=>typeof e[k]==='string'&&e[k].trim())&&['live','local'].includes(e.source)}
+function interviewFeedback(entry){
+ const e=entry.evaluation;
+ if(entry.skipped)return '<p class="muted">Skipped · not scored</p>';
+ if(!validInterviewEvaluation(e))return '<p class="muted">Not evaluated · no score recorded.</p>';
+ const tone=e.score>=80?'good':e.score>=40?'partial':'low';
+ return '<div class="interview-feedback '+tone+'"><div class="sectionhead"><h3>'+esc(interviewResultLabel(e))+'</h3><strong>'+e.score+'%</strong></div><p class="muted">'+(e.source==='live'?'AI-generated practice estimate · '+esc(e.provider||'AI')+' · '+esc(e.model||''):'Offline rubric · approximate concept matching, not a definitive grade')+'</p><div class="bar"><i style="width:'+e.score+'%"></i></div><h4>Feedback</h4><p>'+esc(e.feedback)+'</p><h4>Model answer</h4><p>'+esc(e.modelAnswer)+'</p><h4>How to improve</h4><p>'+esc(e.improvement)+'</p></div>';
+}
+function interviewReport(s,live){
+ const rows=Array.isArray(s.answers)?s.answers:[],graded=rows.filter(x=>validInterviewEvaluation(x.evaluation)),skipped=rows.filter(x=>x.skipped).length,ungraded=INTERVIEW_LENGTH-graded.length-skipped;
+ const score=graded.length?Math.round(graded.reduce((a,x)=>a+x.evaluation.score,0)/graded.length):null;
+ const counts=[graded.filter(x=>x.evaluation.score>=80).length,graded.filter(x=>x.evaluation.score>=40&&x.evaluation.score<80).length,graded.filter(x=>x.evaluation.score<40).length];
+ const topicScores={};graded.forEach(x=>{const t=x.topic||'General';(topicScores[t]||(topicScores[t]=[])).push(x.evaluation.score)});
+ const topics=Object.entries(topicScores).map(([t,v])=>[t,Math.round(v.reduce((a,b)=>a+b,0)/v.length)]).sort((a,b)=>b[1]-a[1]);
+ const label=live?['Correct','Partially correct','Incorrect']:['Strong match','Partial match','Low match'];
+ const report='<article class="card interview-card interview-report"><span class="tag done">'+(live?'Live AI':'Local question bank')+' · '+(interviewStyle(s)==='mock'?'Mock interview':'Practice')+'</span><h2>Interview complete</h2><div class="interview-report-score"><strong>'+(score===null?'—':score+'%')+'</strong><span>Average of '+graded.length+' evaluated answers</span></div><p class="muted">Skipped and unevaluated answers are excluded from the average. '+(live?'AI judgments can be wrong.':'Local scores reflect approximate concept matches.')+' This is practice feedback, not a hiring assessment.</p><div class="interview-result-counts">'+[...label,'Skipped','Not evaluated'].map((l,i)=>'<div><strong>'+[...counts,skipped,Math.max(0,ungraded)][i]+'</strong><small>'+l+'</small></div>').join('')+'</div>'+(topics.length?'<h3>Topic performance</h3>'+topics.map(([t,v])=>'<p class="interview-topic"><span>'+esc(t)+'</span><strong>'+v+'%</strong></p>').join(''):'')+'<h3>Review answers</h3>'+rows.map((entry,i)=>'<details class="interview-review"><summary>Question '+(Number.isInteger(entry.number)?entry.number:i+1)+' · '+esc(entry.skipped?'Skipped':interviewResultLabel(validInterviewEvaluation(entry.evaluation)?entry.evaluation:null))+'</summary><p><strong>'+esc(entry.question)+'</strong></p><h4>Your answer</h4><p>'+esc(entry.answer||'No answer submitted.')+'</p>'+interviewFeedback(entry)+'</details>').join('')+'<div class="actions">'+action(live?'Start another live interview':'Another offline interview',live?'interviewlive':'interviewstart','','primary')+btn('Back to home','home')+'</div></article>';
+ return report;
+}
+function activeInterviewSession(){return state.interviewActive==='live'?liveSession():interviewSession()}
+function pendingInterviewPanel(s,live){
+ const entry=s.pending;if(!entry)return '';
+ const practice=interviewStyle(s)==='practice',evaluated=validInterviewEvaluation(entry.evaluation);
+ const show=practice&&evaluated;
+ return '<article class="card interview-card"><span class="tag">'+(live?'Live AI':'Offline')+' · Question '+(s.index+1)+' of 10</span><h2>'+esc(entry.question)+'</h2><h4>Your submitted answer</h4><p class="interview-answer-preview">'+esc(entry.answer)+'</p>'+(interviewBusy?'<p role="status">Evaluating your answer…</p>':evaluated?(show?interviewFeedback(entry):'<p>Your answer is saved. Feedback will appear after the interview.</p>'):'<p role="status">'+esc(entry.error||'Evaluation has not been completed.')+'</p>')+'<div class="actions">'+(interviewBusy?'':evaluated?action(s.index===9?'View results':'Next question','interviewcontinue','','primary'):action('Retry evaluation','interviewevalretry','','primary')+action('Continue without score','interviewcontinue'))+'</div></article>';
+}
+function commitInterviewAnswer(s,live){
+ if(interviewBusy||!s?.pending)return;
+ const entry=s.pending;if(!Array.isArray(s.answers))s.answers=[];
+ delete entry.error;s.answers.push(entry);
+ if(!entry.skipped){
+  if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};
+  let key=live?'live-'+s.roundId+'-'+s.index:s.ids[s.index];
+  if(!live&&state.interview[key])key='local-'+s.round+'-'+s.index+'-'+key;
+  state.interview[key]={...entry,source:live?'live':'local',at:new Date().toISOString()};
+ }
+ s.pending=null;s.index++;s.draft='';interviewCue(entry.skipped?'skip':'next');persistEvent(entry.skipped?'Interview question skipped':'Interview response saved',entry.question.slice(0,120));
+ if(live&&s.index<INTERVIEW_LENGTH)generateInterviewQuestion();
+}
+async function evaluateLiveAnswer(s){
+ if(interviewBusy||!s?.pending||state.mode==='assessment'||state.interviewActive!=='live')return;
+ const entry=s.pending,owner=state,index=s.index;interviewBusy=true;entry.error='';save();renderInterviewOnly();
+ try{
+  const auth=await fetch('/api/ai/status',{cache:'no-store',credentials:'same-origin'});if(!auth.ok)throw Error('Your session or AI service is unavailable.');
+  const config=await auth.json();if(!config.enabled)throw Error(config.configurationError||'Live AI is not configured.');
+  if(state!==owner||state.liveInterview!==s||s.pending!==entry||state.mode==='assessment')return;
+  const provider=config.provider||'openai';
+  if(s.evaluationConsentProvider!==provider){
+   if(!confirm('Allow '+(config.providerName||'OpenAI')+' to evaluate your submitted technical interview answer? Each evaluation uses one additional AI request. Do not include personal information or secrets.'))throw Error('Evaluation consent was not granted.');
+   s.evaluationConsentProvider=provider;save();
+  }
+  const payload={mode:'interview_evaluation',role:'DK',trainingMode:state.mode,question:'Evaluate the submitted technical interview answer.',context:{interviewQuestion:entry.question,submittedAnswer:entry.answer},consent:true,consentProvider:provider};
+  const response=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':config.csrf},body:JSON.stringify(payload)});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to evaluate this answer.');
+  const e={...data.evaluation,source:'live',provider:data.provider||provider,model:data.model||'AI'};if(!validInterviewEvaluation(e))throw Error('AI returned an invalid evaluation.');
+  if(state===owner&&state.liveInterview===s&&s.index===index&&s.pending===entry){entry.evaluation=e;state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'interview_evaluation',context:'interview',provider:e.provider}].slice(-200);save();interviewCue('ready');}
+ }catch(e){if(state===owner&&state.liveInterview===s&&s.pending===entry){entry.error=String(e.message||'Evaluation unavailable.');save();}}
+ finally{interviewBusy=false;renderInterviewOnly();}
+ if(state===owner&&state.liveInterview===s&&s.pending===entry&&validInterviewEvaluation(entry.evaluation)&&interviewStyle(s)==='mock'&&state.interviewActive==='live')commitInterviewAnswer(s,true);
+}
+function submitInterviewAnswer(skip,live){
+ const s=live?liveSession():interviewSession();if(!s||interviewBusy||s.pending||s.index>=INTERVIEW_LENGTH)return;
+ const q=live?s.questions[s.index]:interviewQuestion(s.ids[s.index]);if(!q)return;
+ const answer=skip?'':($('#interviewAnswer')?.value||'').trim();
+ if(!skip&&!answer){toast('Enter an answer or skip the question.');return}
+ s.pending={number:s.index+1,question:live?q.question:q[2],topic:live?q.topic:q[1],answer:answer.slice(0,4000),skipped:skip,evaluation:null};
+ save();
+ if(skip){commitInterviewAnswer(s,live);return}
+ if(live){evaluateLiveAnswer(s);return}
+ s.pending.evaluation=localInterviewEvaluation(q[0],answer);save();
+ if(interviewStyle(s)==='mock')commitInterviewAnswer(s,false);else{renderInterviewOnly();interviewCue('ready')}
+}
+
 function interviewQuestion(id){return INTERVIEW.find(q=>q[0]===id)}
 function interviewCount(){return Object.values(state.interview||{}).filter(x=>typeof x==='string'?x.trim():x&&typeof x.answer==='string'&&x.answer.trim()).length}
 function interviewSession(){const s=state.interviewSession;return s&&Array.isArray(s.ids)&&s.ids.length===INTERVIEW_LENGTH&&new Set(s.ids).size===INTERVIEW_LENGTH&&s.ids.every(id=>interviewQuestion(id))&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.ids.length?s:null}
@@ -100,7 +197,7 @@ function startInterview(){
  const previous=interviewSession();const round=(Number.isSafeInteger(previous?.round)&&previous.round>=0?previous.round:0);
  // Each round covers five CS and five SE questions, increasing in difficulty.
  const ids=[];for(let i=0;i<5;i++){const offset=(round%3)*5+i;ids.push(INTERVIEW[offset][0],INTERVIEW[15+offset][0]);}
- state.interviewSession={ids,index:0,draft:'',round:round+1};save();render();interviewCue('ready');
+ state.interviewSession={ids,index:0,draft:'',round:round+1,style:newInterviewStyle(),answers:[]};save();render();interviewCue('ready');
 }
 let interviewBusy=false,interviewError='';
 function liveSession(){const s=state.liveInterview;return s&&Array.isArray(s.questions)&&Array.isArray(s.answers)&&Number.isInteger(s.index)&&s.index>=0&&s.index<=INTERVIEW_LENGTH?s:null}
@@ -110,10 +207,10 @@ function liveStart(){
  if(state.mode==='assessment'){toast('Live AI is disabled in independent assessment mode. Use the offline question bank.');return;}
  if(!window.CWE_ACCOUNT){toast('Sign in to use live ELI interviews.');return;}
  // Provider-specific consent is obtained after fetching the current provider configuration, before any work is transmitted.
- state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',roundId:Date.now().toString(36)};interviewError='';save();generateInterviewQuestion();
+ state.interviewActive='live';state.liveInterview={questions:[],answers:[],index:0,draft:'',style:newInterviewStyle(),roundId:Date.now().toString(36)};interviewError='';save();generateInterviewQuestion();
 }
 async function generateInterviewQuestion(){
- const s=liveSession();if(!s||interviewBusy||s.index>=INTERVIEW_LENGTH||s.questions[s.index])return;
+ const s=liveSession();if(!s||interviewBusy||s.pending||s.index>=INTERVIEW_LENGTH||s.questions[s.index])return;
  if(state.mode==='assessment'){interviewError='Live AI is disabled in independent assessment mode.';renderInterviewOnly();return;}
  if(!window.CWE_ACCOUNT){interviewError='Sign in to use live ELI interviews.';renderInterviewOnly();return;}
  interviewBusy=true;interviewError='';const owner=state,index=s.index;renderInterviewOnly();
@@ -143,21 +240,13 @@ async function generateInterviewQuestion(){
  }catch(e){if(state===owner&&state.liveInterview===s)interviewError=String(e.message||'Live AI is unavailable.');}
  finally{interviewBusy=false;renderInterviewOnly();}
 }
-function liveAdvance(skip){
- const s=liveSession();if(!s||interviewBusy||!s.questions[s.index])return;
- const q=s.questions[s.index],answer=skip?'':($('#interviewAnswer')?.value||'').trim();
- if(!skip&&!answer){toast('Enter an answer or skip the question.');return}
- s.answers.push({question:q.question,answer:answer.slice(0,4000),skipped:skip,topic:q.topic});
- if(!skip){if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};state.interview['live-'+s.roundId+'-'+s.index]={question:q.question,topic:q.topic,answer:answer.slice(0,4000),source:'live',at:new Date().toISOString()};}
- interviewCue(skip?'skip':'next');s.index++;s.draft='';persistEvent(skip?'Interview question skipped':'Interview response saved','Live ELI question '+s.index);
- if(s.index<INTERVIEW_LENGTH)generateInterviewQuestion();
-}
+function liveAdvance(skip){submitInterviewAnswer(skip,true)}
 
 function interviewSourceControl(){
  const local=interviewSession(),live=liveSession(),active=state.interviewActive==='live'&&live?'live':local?'local':'';
  const unavailable=state.mode==='assessment'||!window.CWE_ACCOUNT;
  const control=(id,label,description,session,length)=>'<button type="button" class="interview-source-option '+(active===id?'selected':'')+'" data-work="interviewsource" data-val="'+id+'" aria-pressed="'+(active===id)+'" '+(interviewBusy||(id==='live'&&unavailable)?'disabled':'')+'><strong>'+label+'</strong><span>'+description+'</span><small>'+(session&&session.index<length?'Resume · question '+(session.index+1)+' of '+length:session?'Session complete · start new':'Start new session')+'</small></button>';
- return '<section class="card interview-source-panel" aria-label="Interview question source"><div class="interview-source-heading"><h2>Question source</h2><p class="muted">Switch between separate live and offline sessions. Your saved answers and drafts stay intact.</p></div><div class="interview-source-options" role="group" aria-label="Choose question source">'+control('live','Live AI','Dynamically generated questions',live,INTERVIEW_LENGTH)+control('local','Local question bank','Prewritten questions · no API usage',local,INTERVIEW_LENGTH)+'</div><p class="muted interview-source-note">'+(interviewBusy?'Generating a live question. Switching is available once the request finishes.':unavailable?'Live AI requires a signed-in account and Learning or Workplace mode.':'New live questions require provider consent and use your AI allowance.')+'</p></section>';
+ return '<section class="card interview-source-panel" aria-label="Interview question source"><div class="interview-source-heading"><h2>Question source</h2><p class="muted">Switch between separate live and offline sessions. Your saved answers and drafts stay intact.</p></div><div class="interview-source-options" role="group" aria-label="Choose question source">'+control('live','Live AI','Dynamically generated questions',live,INTERVIEW_LENGTH)+control('local','Local question bank','Prewritten questions · no API usage',local,INTERVIEW_LENGTH)+'</div><p class="muted interview-source-note">'+(interviewBusy?'AI is processing a request. Switching is available once it finishes.':unavailable?'Live AI requires a signed-in account and Learning or Workplace mode.':'New live questions require provider consent and use your AI allowance.')+'</p></section>';
 }
 function switchInterviewSource(target){
  if(interviewBusy||!['live','local'].includes(target))return;
@@ -170,7 +259,7 @@ function switchInterviewSource(target){
  unlockInterviewAudio();
  if(resume){
   state.interviewActive=target;save();renderInterviewOnly();
-  if(target==='live'&&!session.questions[session.index])generateInterviewQuestion();
+  if(target==='live'&&!session.pending&&!session.questions[session.index])generateInterviewQuestion();
   return;
  }
  if(target==='live')liveStart();else startInterview();
@@ -178,18 +267,20 @@ function switchInterviewSource(target){
 
 function liveInterviewPage(head){
  const s=liveSession();if(!s)return '';
- if(s.index>=INTERVIEW_LENGTH)return head+'<article class="card interview-card"><span class="tag done">Live ELI session</span><h2>Interview complete</h2><p>Answers saved: '+s.answers.filter(x=>!x.skipped).length+'/10. This is practice evidence, not a scored hiring assessment.</p><div class="actions">'+action('Start another live interview','interviewlive','','primary')+btn('Back to home','home')+'</div></article>';
+ if(s.index>=INTERVIEW_LENGTH)return head+interviewReport(s,true);
+ if(s.pending)return head+pendingInterviewPanel(s,true);
  const q=s.questions[s.index];
  if(!q)return head+'<article class="card interview-card"><span class="tag">Live ELI interview · Question '+(s.index+1)+' of 10</span><h2>'+(interviewBusy?'ELI is preparing your next question':'Continue live interview')+'</h2><p role="status">'+esc(interviewError||(interviewBusy?'Generating a question using your interview context.':'Continue to generate the next question.'))+'</p><div class="actions">'+(interviewBusy?'':action('Retry live question','interviewretry','','primary')+action('Use offline question bank','interviewstart'))+'</div><p class="muted">Offline practice uses fixed questions and is not live AI. Previous responses remain saved.</p></article>';
- return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag done">Live AI · Question '+(s.index+1)+' of 10</span><span class="muted">'+esc(q.topic)+' · '+esc(q.difficulty)+'</span></div><p class="muted">Source: Live AI · '+esc(q.provider||'Provider not recorded')+' · '+esc(q.model||'Model not recorded')+'</p>'+progress(percent(s.index,10))+'<h2 class="interview-question">'+esc(q.question)+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(s.draft||'')+'</textarea><div class="actions">'+action(s.index===9?'Finish interview':'Next question','interviewlivenext','','primary')+action('Skip question','interviewliveskip')+'</div><p class="muted">ELI adapts the next question to your recent answers. No hints or model answers are shown.</p></article>';
+ return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag done">Live AI · Question '+(s.index+1)+' of 10</span><span class="muted">'+esc(q.topic)+' · '+esc(q.difficulty)+'</span></div><p class="muted">Source: Live AI · '+esc(q.provider||'Provider not recorded')+' · '+esc(q.model||'Model not recorded')+'</p>'+progress(percent(s.index,10))+'<h2 class="interview-question">'+esc(q.question)+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(s.draft||'')+'</textarea><div class="actions">'+action(interviewStyle(s)==='practice'?'Submit answer':s.index===9?'Finish interview':'Next question','interviewlivenext','','primary')+action('Skip question','interviewliveskip')+'</div><p class="muted">ELI adapts the next question to your recent answers. Feedback follows your selected interview style.</p></article>';
 }
 function interview(){
- const s=interviewSession(),head=page('Technical interview','Practice answering computer science and software engineering interview questions.','CAREER / INTERVIEW',btn('All AI tools','ai-tools'))+interviewSourceControl()+interviewSoundControl();
+ const s=interviewSession(),head=page('Technical interview','Practice answering computer science and software engineering interview questions.','CAREER / INTERVIEW',btn('All AI tools','ai-tools'))+interviewSourceControl()+interviewStyleControl()+interviewSoundControl();
  if(state.interviewActive==='live'&&liveSession())return liveInterviewPage(head);
- if(!s)return head+'<article class="card interview-card"><h2>Ready for your interview?</h2><p>10 questions, one at a time. ELI generates new technical questions and adapts to your answers when live AI is available.</p><div class="actions">'+action('Start live interview','interviewlive','','primary')+action('Offline question bank','interviewstart')+'</div><p class="muted">Live mode uses up to ten AI requests. Offline mode uses the curated question bank.</p></article>';
- if(s.index===s.ids.length)return head+'<article class="card interview-card"><h2>Interview complete</h2><p>You reached the end of this 10-question practice session. Answers are saved as practice evidence; no interview grade is assigned.</p><div class="actions">'+action('Start live interview','interviewlive','','primary')+action('Another offline interview','interviewstart')+btn('Back to home','home')+'</div></article>';
+ if(!s)return head+'<article class="card interview-card"><h2>Ready for your interview?</h2><p>10 questions, one at a time. ELI generates new technical questions and adapts to your answers when live AI is available.</p><div class="actions">'+action('Start live interview','interviewlive','','primary')+action('Offline question bank','interviewstart')+'</div><p class="muted">Live mode uses up to ten question requests and ten answer evaluation requests. Rate limits still apply. Offline mode uses the curated question bank.</p></article>';
+ if(s.index===s.ids.length)return head+interviewReport(s,false);
+ if(s.pending)return head+pendingInterviewPanel(s,false);
  const q=interviewQuestion(s.ids[s.index]);
- return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag">Offline · Question '+(s.index+1)+' of '+s.ids.length+'</span><span class="muted">'+esc(q[1])+'</span></div>'+progress(percent(s.index,s.ids.length))+'<h2 class="interview-question">'+esc(q[2])+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(typeof s.draft==='string'?s.draft:'')+'</textarea><div class="actions">'+action(s.index===s.ids.length-1?'Finish interview':'Next question','interviewnext','','primary')+action('Skip question','interviewskip')+'</div><p class="muted">Your answers are saved on this device. Offline question bank — not live AI. No model answers or AI assistance are shown during the interview.</p></article>';
+ return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag">Offline · Question '+(s.index+1)+' of '+s.ids.length+'</span><span class="muted">'+esc(q[1])+'</span></div>'+progress(percent(s.index,s.ids.length))+'<h2 class="interview-question">'+esc(q[2])+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(typeof s.draft==='string'?s.draft:'')+'</textarea><div class="actions">'+action(interviewStyle(s)==='practice'?'Submit answer':s.index===s.ids.length-1?'Finish interview':'Next question','interviewnext','','primary')+action('Skip question','interviewskip')+'</div><p class="muted">Your answers are saved on this device. Offline question bank — approximate rubric checks, not live AI. Feedback follows your selected interview style.</p></article>';
 }
 root.addEventListener('input',e=>{if(e.target.id==='interviewAnswer'){const live=state.interviewActive==='live',s=live?liveSession():interviewSession();if(s&&s.index<(live?INTERVIEW_LENGTH:s.ids.length)){s.draft=e.target.value.slice(0,4000);save()}}});
 // Add real project evidence to existing reporting surfaces.
@@ -224,12 +315,15 @@ case 'mitigate':if(i.closed)break;i.verified=false;if(val==='rollback'){if(i.ins
 case 'verify':if(i.closed)break;i.verified=i.fixed;i.actions.push(i.fixed?'Recovery checks passed: connections and latency normal.':'Recovery checks failed: pool saturation persists.');persistEvent('Incident verification',i.fixed?'Passed':'Failed');break;
 case 'closeincident':if(i.closed)break;if(i.inspected.length!==3||!i.fixed||!i.verified||i.report.trim().length<60){toast('Inspect all evidence, mitigate, verify recovery and write a report (60+ characters).');return}i.closed=true;persistEvent('Incident closed','INC-0042');break;
 case 'interviewsource':switchInterviewSource(val);break;
+case 'interviewstyle':setInterviewStyle(val);break;
+case 'interviewcontinue':unlockInterviewAudio();commitInterviewAnswer(activeInterviewSession(),state.interviewActive==='live');break;
+case 'interviewevalretry':unlockInterviewAudio();evaluateLiveAnswer(liveSession());break;
 case 'interviewsound':toggleInterviewSound();break;
 case 'interviewlive':if(state.interviewActive!=='live')switchInterviewSource('live');else if(!interviewBusy&&confirm('Start a new live AI interview? Previous submitted answers will be kept.')){unlockInterviewAudio();liveStart();}break;
 case 'interviewretry':unlockInterviewAudio();generateInterviewQuestion();break;
 case 'interviewlivenext':case 'interviewliveskip':unlockInterviewAudio();liveAdvance(cmd==='interviewliveskip');break;
 case 'interviewstart':if(state.interviewActive==='live')switchInterviewSource('local');else if(!interviewBusy){unlockInterviewAudio();startInterview();}break;
-case 'interviewnext':case 'interviewskip':{unlockInterviewAudio();const s=interviewSession();if(!s||s.index>=s.ids.length)break;const q=interviewQuestion(s.ids[s.index]);if(cmd==='interviewnext'){const answer=$('#interviewAnswer').value.trim();if(!answer){toast('Enter an answer or skip the question.');return}if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};state.interview[q[0]]={question:q[2],topic:q[1],answer:answer.slice(0,4000),at:new Date().toISOString()};}interviewCue(cmd==='interviewskip'?'skip':'next');s.index++;s.draft='';persistEvent(cmd==='interviewnext'?'Interview response saved':'Interview question skipped',q[0]);break}
+case 'interviewnext':case 'interviewskip':unlockInterviewAudio();submitInterviewAnswer(cmd==='interviewskip',false);break;
 }});
 render('home');
 if(window.CWE_ACCOUNT){const el=document.createElement('a');el.href='/portal';el.className='btn';el.textContent='Account portal';document.querySelector('.topright').prepend(el)}

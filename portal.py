@@ -74,8 +74,10 @@ def ai_test_user(u):
     with connect() as c:
         return c.execute('SELECT user_id FROM ai_test_accounts WHERE user_id=?',(u['id'],)).fetchone() is not None
 
-def ai_daily_allowed(u,developer=False):
-    return developer or not CLOUD or (reserve_limit('ai-user:'+str(u['id']),86400,10) and reserve_limit('ai-global',86400,100))
+def ai_daily_allowed(u,developer=False,mode=None):
+    # A full interview needs ten generation and ten evaluation calls; keep the existing general and global caps.
+    bucket='ai-interview-evaluation:' if mode=='interview_evaluation' else 'ai-user:'
+    return developer or not CLOUD or (reserve_limit(bucket+str(u['id']),86400,10) and reserve_limit('ai-global',86400,100))
 
 def call_ai(u,payload,developer=False):
     # Only the authenticated server-side allowlist can authorize bypass.
@@ -414,7 +416,7 @@ class Handler(BaseHTTPRequestHandler):
             data=json.loads(self.rfile.read(n))
             if isinstance(data,dict) and data.get('consent') is True and not ai_service.consent_matches(data.get('consentProvider')):return self.json_reply(409,{'error':'AI provider changed. Refresh and consent to the current provider.'})
             developer=ai_test_user(u)
-            if ai_service.configured() and not ai_daily_allowed(u,developer):return self.json_reply(429,{'error':'Daily beta AI allowance reached.'})
+            if ai_service.configured() and not ai_daily_allowed(u,developer,data.get('mode') if isinstance(data,dict) else None):return self.json_reply(429,{'error':'Daily beta AI allowance reached.'})
             return self.json_reply(200,call_ai(u,data,developer))
         except ai_service.AIError as exc:return self.json_reply(exc.status,{'error':str(exc)})
         except (ValueError,RecursionError,TypeError):return self.json_reply(400,{'error':'Invalid JSON or AI response.'})
