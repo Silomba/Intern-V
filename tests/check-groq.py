@@ -60,6 +60,7 @@ with patch.dict(os.environ,{'CWE_AI_PROVIDER':'groq','CWE_AI_MODEL':'openai/gpt-
  with patch.object(ai_service.urllib.request,'build_opener',return_value=Limited()):
   try:ai_service.ask(999,payload,developer=True);raise AssertionError('Expected limit')
   except ai_service.AIError as e:assert e.status==429 and '12 seconds' in str(e)
+ ai_service.COOLDOWN.clear()
  class Forbidden:
   def __init__(self,body):self.body=body
   def open(self,req,timeout):raise urllib.error.HTTPError(req.full_url,403,'Forbidden',{},io.BytesIO(self.body))

@@ -17,6 +17,17 @@ INTERVIEW_TOPICS=('Programming','Data structures','Algorithms','Databases','Oper
 def normalized_question(text):return re.sub(r'[^a-z0-9]+',' ',text.lower()).strip()
 ROLES={'MP':'Product manager','DK':'Technical lead','NM':'QA engineer','RB':'Data engineer','AC':'Security engineer','SO':'Reliability engineer'}
 LOCK=threading.Lock(); per=defaultdict(deque); all_calls=deque(); slots=threading.BoundedSemaphore(2)
+COOLDOWN={}
+usage_observer=None
+def observe(mode,event,usage=None):
+    if usage_observer:
+        try:usage_observer(mode,event,usage or {})
+        except Exception:logging.warning('AI usage counter unavailable')
+def routed_model(mode):
+    # Smaller model is opt-in until its output quality is established in this application.
+    if provider()=='groq' and os.environ.get('CWE_AI_ECONOMY_MODEL','').strip()=='openai/gpt-oss-20b' and mode in ('task_mentor','interview_question','interview_set'):
+        return 'openai/gpt-oss-20b'
+    return model()
 class AIError(Exception):
     def __init__(self,message,status=400):super().__init__(message);self.status=status
 
@@ -43,6 +54,8 @@ def consent_matches(value):
 def reserve(uid,developer=False):
     with LOCK:
         now=time.monotonic(); q=per[uid]
+        wait=COOLDOWN.get(provider(),0)-now
+        if wait>0:raise AIError('Provider cooldown active. Try again after '+str(int(wait)+1)+' seconds.',429)
         for d,window in ((q,60),(all_calls,3600)):
             while d and d[0]<=now-window:d.popleft()
         if not developer and (len(q)>=5 or len(all_calls)>=30):raise AIError('Local request limit reached. Try later.',429)
@@ -93,7 +106,7 @@ def ask(uid, payload, *, developer=False):
           'Accept equivalent valid explanations and acknowledge ambiguity. Explain concrete strengths and gaps; give a concise accurate model answer and one improvement suggestion. '
           'Do not infer intelligence, personality, hiring suitability or certified competence. No secrets, personal information or unrelated content. '
           'Return only a JSON object with exactly score (integer), feedback (nonempty string under 800 characters), modelAnswer (nonempty string under 1200 characters), improvement (nonempty string under 500 characters).')
-    active=provider();selected_model=model()
+    active=provider();selected_model=routed_model(mode)
     prompt=json.dumps({'question':question,'context':context},ensure_ascii=False)
     if active=='groq':
         data={'model':selected_model,'messages':[{'role':'system','content':instructions},{'role':'user','content':prompt}],'max_completion_tokens':2600 if mode=='code_review' else 1400,'stream':False}
@@ -112,12 +125,15 @@ def ask(uid, payload, *, developer=False):
             # No redirects: do not forward credentials to another host.
             class NoRedirect(urllib.request.HTTPRedirectHandler):
                 def redirect_request(self,*a,**k):return None
+            observe(mode,'request')
             logging.warning('AI request started provider=%s mode=%s',active,mode)
             with urllib.request.build_opener(NoRedirect()).open(req,timeout=45) as response:
                 raw=response.read(1024*1024+1)
                 if len(raw)>1024*1024:raise AIError('AI response too large.',502)
                 result=json.loads(raw)
+                if isinstance(result,dict):observe(mode,'response',result.get('usage') if isinstance(result.get('usage'),dict) else {})
         except urllib.error.HTTPError as exc:
+            observe(mode,'error')
             code=''
             error_type=''
             edge_code=''
@@ -138,6 +154,7 @@ def ask(uid, payload, *, developer=False):
             retry=retry if re.fullmatch(r'[0-9]{1,6}',retry) else ''
             logging.warning('AI provider=%s HTTP %s category=%s retry_after=%s',active,exc.code,category,retry or 'unknown')
             if exc.code==429:
+                with LOCK:COOLDOWN[active]=max(COOLDOWN.get(active,0),time.monotonic()+min(3600,max(5,int(retry) if retry else 30)))
                 if category in quota_codes:raise AIError(provider_name()+' quota is exhausted. Check provider billing or credits. Offline guidance is available.',429) from None
                 raise AIError(provider_name()+' rate or usage limit reached.'+(' Retry after '+retry+' seconds.' if retry else ' Try later.')+' Offline guidance is available.',429) from None
             if exc.code==401:raise AIError(provider_name()+' rejected the API credentials (HTTP 401). Verify the key in Render.',502) from None
@@ -150,7 +167,8 @@ def ask(uid, payload, *, developer=False):
             if exc.code==404 or category in ('model_not_found','model_decommissioned'):raise AIError('The configured '+provider_name()+' model is unavailable. Contact the administrator.',502) from None
             if exc.code in (400,422):raise AIError(provider_name()+' rejected the request or its response format. Check administrator diagnostics.',502) from None
             raise AIError('AI provider temporarily unavailable. Use free local coaching.',502) from None
-        except (OSError,ValueError,RecursionError):raise AIError('Could not reach AI provider or read its response.',502) from None
+        except (OSError,ValueError,RecursionError):
+            observe(mode,'error');raise AIError('Could not reach AI provider or read its response.',502) from None
         if not isinstance(result,dict):raise AIError('Unexpected AI response.',502)
         if active=='groq':
             choices=result.get('choices')

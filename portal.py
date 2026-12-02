@@ -1,5 +1,5 @@
 """Optional loopback-only pilot portal. Never expose this development server publicly."""
-import argparse, getpass, hashlib, hmac, html, json, mimetypes, os, re, secrets, sqlite3, time
+import argparse, getpass, hashlib, hmac, html, json, mimetypes, os, re, secrets, sqlite3, time, threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
@@ -55,7 +55,9 @@ def init():
         c.executescript(google_signin.SCHEMA)
         c.executescript(eli_mentor.SCHEMA)
         c.executescript("""CREATE TABLE IF NOT EXISTS ai_test_accounts(user_id INTEGER PRIMARY KEY REFERENCES users(id));
-        CREATE TABLE IF NOT EXISTS ai_test_settings(setting TEXT PRIMARY KEY,value TEXT NOT NULL);""")
+        CREATE TABLE IF NOT EXISTS ai_test_settings(setting TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS ai_response_cache(user_id INTEGER NOT NULL REFERENCES users(id), cache_key TEXT NOT NULL, response TEXT NOT NULL, expires BIGINT NOT NULL, PRIMARY KEY(user_id,cache_key));
+        CREATE TABLE IF NOT EXISTS ai_usage_daily(day BIGINT NOT NULL, mode TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0, responses INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, hits INTEGER NOT NULL DEFAULT 0, input_tokens BIGINT NOT NULL DEFAULT 0, output_tokens BIGINT NOT NULL DEFAULT 0, cached_tokens BIGINT NOT NULL DEFAULT 0, token_reports INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,mode));""")
         # Pre-release: mode enabled, but no account bypasses quotas without an explicit administrator grant.
         c.execute("INSERT INTO ai_test_settings(setting,value) VALUES('enabled','true') ON CONFLICT(setting) DO NOTHING")
 def reserve_limit(bucket,seconds,limit):
@@ -79,10 +81,66 @@ def ai_daily_allowed(u,developer=False,mode=None):
     bucket='ai-interview-evaluation:' if mode=='interview_evaluation' else 'ai-user:'
     return developer or not CLOUD or (reserve_limit(bucket+str(u['id']),86400,10) and reserve_limit('ai-global',86400,100))
 
+AI_CACHE_LOCK=threading.Lock()
+AI_PENDING=set()
+CACHE_MODES={'task_mentor','code_review','interview_evaluation','interview_turn','interview_batch'}
+def ai_usage_record(mode,event,usage=None):
+    if mode not in ai_service.MODES:return
+    usage=usage or {}
+    def tokens(x):return x if type(x) is int and 0<=x<=10000000 else 0
+    input_n=tokens(usage.get('prompt_tokens',usage.get('input_tokens')))
+    output_n=tokens(usage.get('completion_tokens',usage.get('output_tokens')))
+    details=usage.get('prompt_tokens_details',usage.get('input_tokens_details',{}))
+    cached=tokens(details.get('cached_tokens')) if isinstance(details,dict) else 0
+    with connect() as c:
+        c.execute('INSERT INTO ai_usage_daily(day,mode,requests,responses,errors,hits,input_tokens,output_tokens,cached_tokens,token_reports) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(day,mode) DO UPDATE SET requests=ai_usage_daily.requests+excluded.requests,responses=ai_usage_daily.responses+excluded.responses,errors=ai_usage_daily.errors+excluded.errors,hits=ai_usage_daily.hits+excluded.hits,input_tokens=ai_usage_daily.input_tokens+excluded.input_tokens,output_tokens=ai_usage_daily.output_tokens+excluded.output_tokens,cached_tokens=ai_usage_daily.cached_tokens+excluded.cached_tokens,token_reports=ai_usage_daily.token_reports+excluded.token_reports',(int(time.time())//86400,mode,int(event=='request'),int(event=='response'),int(event=='error'),int(event=='hit'),input_n,output_n,cached,int(bool(usage))))
+ai_service.usage_observer=ai_usage_record
+def economy_card():
+    with connect() as c:
+        rows=c.execute('SELECT * FROM ai_usage_daily WHERE day=? ORDER BY requests DESC,mode',(int(time.time())//86400,)).fetchall()
+    totals={k:sum(int(r[k]) for r in rows) for k in ('requests','responses','errors','hits','input_tokens','output_tokens','cached_tokens','token_reports')}
+    rate=round(100*totals['hits']/max(1,totals['requests']+totals['hits']))
+    cards=''.join('<div class="stat"><strong>'+str(totals[k])+'</strong><p>'+E(label)+'</p></div>' for k,label in [('requests','Provider attempts'),('hits','Requests avoided'),('errors','Provider errors'),('input_tokens','Reported input tokens'),('output_tokens','Reported output tokens'),('cached_tokens','Provider-cached input tokens')])
+    table=''.join('<tr><td>'+E(r['mode'])+'</td><td>'+str(r['requests'])+'</td><td>'+str(r['hits'])+'</td><td>'+str(r['input_tokens']+r['output_tokens'])+'</td></tr>' for r in rows)
+    return '<article class="card" style="margin-bottom:16px"><h2>AI resource manager</h2><p>UTC today · private exact-response cache · cache hit share '+str(rate)+'% · token reports from '+str(totals['token_reports'])+' responses. Counts cover requests since the economy upgrade, not the provider account billing dashboard.</p><div class="stats">'+cards+'</div><div style="overflow:auto"><table><thead><tr><th>Feature</th><th>Provider attempts</th><th>Cache hits</th><th>Reported tokens</th></tr></thead><tbody>'+table+'</tbody></table></div><p class="muted">Routing: '+E(ai_service.model())+' · optional economy model '+E(ai_service.routed_model('task_mentor'))+'. Provider limits and global caps still apply.</p></article>'
 def call_ai(u,payload,developer=False):
-    # Only the authenticated server-side allowlist can authorize bypass.
-    if developer:return ai_service.ask(u['id'],payload,developer=True)
-    return ai_service.ask(u['id'],payload)
+    # Consent and assessment checks precede lookup; cached work never crosses accounts.
+    if not isinstance(payload,dict):raise ai_service.AIError('Invalid AI request.')
+    mode=payload.get('mode')
+    if not isinstance(mode,str) or mode not in ai_service.MODES:raise ai_service.AIError('Unknown AI activity.')
+    if payload.get('consent') is not True:raise ai_service.AIError('Explicit consent is required.')
+    if not ai_service.consent_matches(payload.get('consentProvider')):raise ai_service.AIError('AI provider changed. Refresh and consent again.',409)
+    if payload.get('trainingMode') not in ('learning','workplace'):raise ai_service.AIError('AI is disabled in independent assessment mode.',403)
+    if not ai_service.configured():raise ai_service.AIError(ai_service.configuration_error(),503)
+    use_cache=CLOUD and mode in CACHE_MODES
+    uid=u['id'];now=int(time.time());key=None
+    if use_cache:
+        canonical=json.dumps({'version':1,'provider':ai_service.provider(),'model':ai_service.routed_model(mode),'payload':payload},ensure_ascii=False,sort_keys=True,separators=(',',':'))
+        key=hashlib.sha256(canonical.encode()).hexdigest()
+        with connect() as c:
+            cached=c.execute('SELECT response FROM ai_response_cache WHERE user_id=? AND cache_key=? AND expires>?',(uid,key,now)).fetchone()
+        if cached:
+            ai_service.observe(mode,'hit')
+            return {**json.loads(cached['response']),'cached':True}
+        with AI_CACHE_LOCK:
+            if (uid,key) in AI_PENDING:raise ai_service.AIError('This exact request is already being processed. Retry shortly.',429)
+            AI_PENDING.add((uid,key))
+    try:
+        if not ai_daily_allowed(u,developer,mode):raise ai_service.AIError('Daily beta AI allowance reached.',429)
+        result=ai_service.ask(uid,payload,developer=True) if developer else ai_service.ask(uid,payload)
+        if use_cache and not result.get('incomplete'):
+            # Reject invalid structured reviews before persistence. Other structured modes validate in the adapter.
+            if mode=='code_review':eli_mentor.pack(result.get('report'),payload['context'])
+            raw=json.dumps(result,ensure_ascii=False)
+            if len(raw.encode())<=48000:
+                with connect() as c:
+                    c.execute('DELETE FROM ai_response_cache WHERE expires<=?',(now,))
+                    c.execute('INSERT INTO ai_response_cache(user_id,cache_key,response,expires) VALUES(?,?,?,?) ON CONFLICT(user_id,cache_key) DO UPDATE SET response=excluded.response,expires=excluded.expires',(uid,key,raw,now+3600))
+                    c.execute('DELETE FROM ai_response_cache WHERE user_id=? AND cache_key NOT IN (SELECT cache_key FROM ai_response_cache WHERE user_id=? ORDER BY expires DESC,cache_key LIMIT 40)',(uid,uid))
+        return result
+    finally:
+        if key:
+            with AI_CACHE_LOCK:AI_PENDING.discard((uid,key))
 
 def pw_hash(password,salt=None):
     salt=salt or secrets.token_hex(16);return salt+'$'+hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),310000).hex()
@@ -288,6 +346,7 @@ class Handler(BaseHTTPRequestHandler):
             switch='disable' if enabled else 'enable'
             intro+='<article class="card" style="margin-bottom:16px"><h2>AI Developer Mode</h2><p><strong>'+('Enabled' if enabled else 'Disabled')+'</strong> · Designated student accounts only.</p><p>Authorized test accounts bypass daily, hourly and per-minute app AI request quotas. Provider billing and concurrency safeguards still apply. Ordinary students retain normal limits.</p>'+form('/ai-test-mode','<input type="hidden" name="action" value="'+switch+'">',u,'Disable developer mode' if enabled else 'Enable developer mode')+'<p><strong>Authorized test accounts:</strong> '+allowlist+'</p>'+form('/ai-test-mode',field('target','Student test account username',maxlength=32)+'<label for="ai_test_action">Action</label><select class="field" name="action" id="ai_test_action"><option value="grant">Grant developer access</option><option value="revoke">Revoke developer access</option></select>',u,'Update test access')+'<p class="muted">Disable Developer Mode before public release. A server environment value of CWE_AI_TEST_MODE=false overrides this setting.</p></article>'
             if CLOUD:intro+='<article class="card" style="margin-bottom:16px"><h2>Email services</h2><p>'+('Resend credentials configured. Delivery needs verification.' if registration.mail_ready() else 'Set RESEND_API_KEY and CWE_EMAIL_FROM on Render.')+'</p><a class="btn" href="/account-security">Recovery email &amp; test delivery</a></article>'
+            intro+=economy_card()
             intro+='<article class="card" style="margin-bottom:16px"><h2>AI provider diagnostics</h2><p>Provider: '+E(ai_service.provider_name())+' · Model: '+E(ai_service.model())+'</p><p>'+('API key configured. Live response not yet verified by this page.' if ai_service.configured() else E(ai_service.configuration_error()))+'</p><p>Send a small synthetic engineering question only. No student data or secrets are included. Provider quotas and charges may apply.</p>'+form('/ai-provider-test','',u,'Test AI connection')+'</article>'
             intro+='<article class="card"><h2>Account management</h2><p>Latest 100 accounts. Suspend or restore any student or mentor by username; administrator accounts cannot be changed here.</p>'+form('/account-state',field('target','Username',maxlength=32)+'<label for="account_action">Action</label><select class="field" name="action" id="account_action"><option value="suspend">Suspend</option><option value="restore">Restore</option></select>',u,'Update account')+'<div style="overflow:auto"><table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th></tr></thead><tbody>'+''.join(f'<tr><td>{E(a["username"])}</td><td>{E(a["role"])}</td><td>{"Suspended" if a["suspended"] else "Active"}</td><td>{"Verified" if a["email_verified"]==1 else "Unverified" if a["email_verified"]==0 else "Legacy"}</td><td>{a["submissions"]}</td><td>{"Saved" if a["has_backup"] else "None"}</td></tr>' for a in accounts)+'</tbody></table></div></article>'
         else:intro='<article class="card" style="margin-bottom:16px"><h2>Mentor review queue</h2><p>Download submissions, inspect source, independently reproduce tests and record specific feedback. Do not equate automated practice scores with hiring suitability.</p></article>'
@@ -367,7 +426,6 @@ class Handler(BaseHTTPRequestHandler):
                 reason=''
                 if not ai_service.configured():reason=ai_service.configuration_error()
                 elif len(json.dumps(data,ensure_ascii=False).encode())>23500:reason='Evidence is too large for live review; local feedback was saved.'
-                elif not ai_daily_allowed(u,developer):reason='Daily live AI allowance reached.'
                 else:
                     try:
                         result=call_ai(u,{'mode':'code_review','role':'DK','trainingMode':body['trainingMode'],'question':'Review the submitted practice snapshot against its acceptance criteria. Provide structured, evidence-linked findings and a next revision step. Treat reported tests as unverified.','context':data,'consent':True,'consentProvider':body.get('consentProvider')},developer)
@@ -416,7 +474,6 @@ class Handler(BaseHTTPRequestHandler):
             data=json.loads(self.rfile.read(n))
             if isinstance(data,dict) and data.get('consent') is True and not ai_service.consent_matches(data.get('consentProvider')):return self.json_reply(409,{'error':'AI provider changed. Refresh and consent to the current provider.'})
             developer=ai_test_user(u)
-            if ai_service.configured() and not ai_daily_allowed(u,developer,data.get('mode') if isinstance(data,dict) else None):return self.json_reply(429,{'error':'Daily beta AI allowance reached.'})
             return self.json_reply(200,call_ai(u,data,developer))
         except ai_service.AIError as exc:return self.json_reply(exc.status,{'error':str(exc)})
         except (ValueError,RecursionError,TypeError):return self.json_reply(400,{'error':'Invalid JSON or AI response.'})

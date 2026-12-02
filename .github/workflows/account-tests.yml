@@ -21,6 +21,7 @@ jobs:
       - run: python tests/check-google.py
       - run: python tests/check-ai.py
       - run: python tests/check-groq.py
+      - run: python tests/check-economy.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
