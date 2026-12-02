@@ -28,11 +28,11 @@ def request_reset(connect,email,origin):
     if not sent:
         with connect() as c:c.execute('DELETE FROM password_resets WHERE user_id=? AND token_hash=?',(row['id'],digest(code)))
 
-def reset_password(connect,email,code,new_hash,postgres=False):
+def reset_password(connect,email,code,new_hash,postgres=False,*,privileged_password_ok):
     if not valid_code(code):return False
     with connect() as c:
-        row=c.execute('SELECT users.id FROM users JOIN account_profiles ON account_profiles.user_id=users.id WHERE email=? AND email_verified=1 AND NOT EXISTS (SELECT 1 FROM account_suspensions WHERE user_id=users.id)'+(' FOR UPDATE OF users' if postgres else ''),(email,)).fetchone()
-        if not row:return False
+        row=c.execute('SELECT users.id,users.role FROM users JOIN account_profiles ON account_profiles.user_id=users.id WHERE email=? AND email_verified=1 AND NOT EXISTS (SELECT 1 FROM account_suspensions WHERE user_id=users.id)'+(' FOR UPDATE OF users' if postgres else ''),(email,)).fetchone()
+        if not row or (row['role']!='student' and not privileged_password_ok):return False
         uid=row['id']
         used=c.execute('DELETE FROM password_resets WHERE user_id=? AND token_hash=? AND expires>? RETURNING user_id',(uid,digest(code),int(time.time()))).fetchone()
         if not used:return False

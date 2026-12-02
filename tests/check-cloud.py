@@ -27,6 +27,10 @@ with tempfile.TemporaryDirectory() as tmp:
         finally:it.close()
         return (*out,data)
     def register(name,email):return request('/register','POST',form={'username':name,'name':name,'password':'TestingPassword123!','email':email})
+    for invalid in ('abcde','abcdef','abc de'):
+        assert request('/register','POST',form={'username':'invalidpw','name':'Invalid','password':invalid,'email':'invalidpw@example.test'})[0]==400
+    for good in ('Abcdef','abcdef1','abcde!','Test1!'):
+        assert portal.valid_password(good) and not portal.valid_password(good,'admin')
     assert request('/health')[0]==200
     assert request('/',hostname='evil.example')[0]==403
     assert request('/portal.py')[0]==404

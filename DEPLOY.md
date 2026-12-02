@@ -87,3 +87,6 @@ Exact validated mentor, review and evaluation responses are cached per authentic
 
 ### Expanded offline question bank
 500 local question formulations: the original 30 plus 94 authored concepts with five equivalent phrasings each, sharing a model answer and approximate rubric. Sessions after the original three rounds choose one concept from each of ten disciplines. These are 500 question formulations, not 500 distinct competencies. Old session IDs are unchanged.
+
+### Password policy
+Student registration, recovery and password changes accept 6–128 characters and require at least one uppercase letter, digit or printable non-whitespace symbol. Longer unique passwords are recommended. Mentor and administrator accounts retain a minimum of 12 characters with the same character requirement; cloud administrator bootstrap still requires 16 characters. Existing passwords remain valid for login until changed. Recovery and profile protections remain unchanged.

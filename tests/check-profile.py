@@ -55,11 +55,13 @@ with tempfile.TemporaryDirectory() as tmp:
         s=login();t=login();token=csrf(s)
         assert b'new@example.test' in request('/profile',cookie=s)[2]
         assert request('/profile-email-confirm',{**confirm,'csrf':token},cookie=s)[0]==400
-        password={'csrf':token,'current_password':'OriginalPassword123','new_password':'ChangedPassword123!','confirm_password':'ChangedPassword123!'}
+        password={'csrf':token,'current_password':'OriginalPassword123','new_password':'Test1!','confirm_password':'Test1!'}
         assert request('/profile-password',{**password,'confirm_password':'different'},cookie=s)[0]==400
+        for invalid in ('abcde','abcdef','abc de'):
+            assert request('/profile-password',{**password,'new_password':invalid,'confirm_password':invalid},cookie=s)[0]==400
         assert request('/profile-password',password,cookie=s)[0]==303
         assert request('/profile',cookie=s)[0]==303 and request('/profile',cookie=t)[0]==303
         assert request('/login',{'username':'student','password':'OriginalPassword123'})[0]==403
-        s=login('ChangedPassword123!')
+        s=login('Test1!')
         assert b'New Name' in request('/profile',cookie=s)[2]
 print('PASS: authenticated profile, name isolation, CSRF, verified email change, session revocation and password change.')

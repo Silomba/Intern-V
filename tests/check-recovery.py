@@ -44,14 +44,15 @@ with tempfile.TemporaryDirectory() as tmp:
         with portal.connect() as c:
             row=c.execute('SELECT token_hash FROM password_resets WHERE user_id=?',(student,)).fetchone()
             assert row['token_hash']==recovery.digest(reset) and reset!=row['token_hash']
-        form={'email':'student@example.test','code':reset,'password':'UpdatedPassword123!','confirm_password':'UpdatedPassword123!'}
+        form={'email':'student@example.test','code':reset,'password':'Test1!','confirm_password':'Test1!'}
         assert request('/reset-password',form,origin='https://evil.example')[0]==403
         assert request('/reset-password',{**form,'code':'x'*43})[0]==400
+        assert request('/reset-password',{**form,'password':'abcdef','confirm_password':'abcdef'})[0]==400
         assert request('/reset-password',form)[0]==200
         assert request('/reset-password',form)[0]==400
         assert request('/workplace',cookie=s)[0]==303
         assert request('/login',{'username':'student','password':'OriginalPassword123'})[0]==403
-        login('student','UpdatedPassword123!')
+        login('student','Test1!')
         # Legacy administrator: current password, verified code, then email recovery.
         ac=csrf(a)
         enroll={'csrf':ac,'email':'admin@example.test','password':'OriginalPassword123'}
@@ -63,6 +64,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert request('/email-test',{'csrf':ac},cookie=a)[0]==200
         assert request('/forgot-password',{'email':'admin@example.test'})[0]==200
         admin_code=code()
+        assert request('/reset-password',{**form,'email':'admin@example.test','code':admin_code})[0]==400
+        with portal.connect() as c:assert c.execute('SELECT 1 FROM password_resets WHERE user_id=?',(admin,)).fetchone()
         with portal.connect() as c:c.execute('UPDATE password_resets SET expires=0 WHERE user_id=?',(admin,))
         assert request('/reset-password',{**form,'email':'admin@example.test','code':admin_code})[0]==400
         assert request('/recovery-enroll',{**enroll,'email':'other@example.test'},cookie=a)[0]==400

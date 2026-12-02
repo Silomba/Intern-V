@@ -142,12 +142,19 @@ def call_ai(u,payload,developer=False):
         if key:
             with AI_CACHE_LOCK:AI_PENDING.discard((uid,key))
 
+def password_minimum(role='student'):return 6 if role=='student' else 12
+def valid_password(password,role='student'):
+    return isinstance(password,str) and password_minimum(role)<=len(password)<=128 and any(ch.isupper() or ch.isdigit() or (not ch.isalnum() and not ch.isspace() and ch.isprintable()) for ch in password)
+def password_hint(role='student'):
+    return 'Use '+str(password_minimum(role))+'–128 characters, including at least one uppercase letter, number or symbol.'
+
 def pw_hash(password,salt=None):
     salt=salt or secrets.token_hex(16);return salt+'$'+hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),310000).hex()
 def verify(password,stored):return hmac.compare_digest(pw_hash(password,stored.split('$')[0]),stored)
 def add_user(username,name,password,role):
     username=username.strip().lower();name=name.strip()
-    if not re.fullmatch(r'[a-z0-9_.-]{3,32}',username) or not 1<=len(name)<=60 or not 12<=len(password)<=128:raise ValueError('Username 3–32 letters/numbers/dot/dash/underscore; name 1–60; password 12–128 characters.')
+    if not re.fullmatch(r'[a-z0-9_.-]{3,32}',username) or not 1<=len(name)<=60:raise ValueError('Username 3–32 letters/numbers/dot/dash/underscore; name 1–60.')
+    if not valid_password(password,role):raise ValueError(password_hint(role))
     with connect() as c:c.execute('INSERT INTO users(username,name,password,role) VALUES(?,?,?,?)',(username,name,pw_hash(password),role))
 def csrf(u):return f'<input type="hidden" name="csrf" value="{E(u["csrf"])}">'
 def form(path,fields,u=None,button='Submit'):
@@ -230,8 +237,8 @@ class Handler(BaseHTTPRequestHandler):
             description='Start your virtual software engineering internship.'
             name=field('name','Full name').replace('type="text"','type="text" autocomplete="name"')
             email=field('email','Email address','email',254).replace('type="email"','type="email" autocomplete="email"') if CLOUD else ''
-            new_password=field('password','Password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="12"')
-            controls=form('/register',name+username+'<p class="auth-hint">3–32 letters, numbers, dots, dashes or underscores.</p>'+email+new_password+'<p class="auth-hint">Use at least 12 characters.</p>'+(registration.HONEYPOT if CLOUD else ''),button='Create account')
+            new_password=field('password','Password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="6"')
+            controls=form('/register',name+username+'<p class="auth-hint">3–32 letters, numbers, dots, dashes or underscores.</p>'+email+new_password+'<p class="auth-hint">Use 6–128 characters, including at least one uppercase letter, number or symbol. A longer password is recommended.</p>'+(registration.HONEYPOT if CLOUD else ''),button='Create account')
             switch='<p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>'
             verification='<p class="auth-hint">Email ownership verification is not currently enabled.</p>' if CLOUD and not registration.mail_ready() else ''
         elif mode=='forgot':
@@ -242,8 +249,8 @@ class Handler(BaseHTTPRequestHandler):
             verification=''
         elif mode=='reset':
             title='Reset your password'
-            description='Enter the code from your email and choose a new password. Codes expire in 15 minutes.'
-            controls=form('/reset-password',field('email','Email address','email',254).replace('type="email"','type="email" autocomplete="email"')+field('code','Reset code',maxlength=80).replace('type="text"','type="text" autocomplete="one-time-code" spellcheck="false" autocapitalize="none"')+field('password','New password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="12"')+field('confirm_password','Confirm new password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="12"'),button='Reset password')
+            description='Enter the code from your email and choose a new password. Codes expire in 15 minutes. Students need at least 6 characters; staff need at least 12. Include at least one uppercase letter, number or symbol.'
+            controls=form('/reset-password',field('email','Email address','email',254).replace('type="email"','type="email" autocomplete="email"')+field('code','Reset code',maxlength=80).replace('type="text"','type="text" autocomplete="one-time-code" spellcheck="false" autocapitalize="none"')+field('password','New password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="6"')+field('confirm_password','Confirm new password','password',128).replace('type="password"','type="password" autocomplete="new-password" minlength="6"'),button='Reset password')
             switch='<p class="auth-switch"><a href="/forgot-password">Request another code</a> · <a href="/login">Back to sign in</a></p>'
             verification=''
         elif mode=='verify':
@@ -272,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         if not account:return self.redirect('/login')
         u={**dict(u),'name':account['name']}
         def password_field(name,label,ident,new=False):
-            return field(name,label,'password',128).replace('id="'+name+'"','id="'+ident+'"').replace('for="'+name+'"','for="'+ident+'"').replace('type="password"','type="password" autocomplete="'+('new-password" minlength="12"' if new else 'current-password"'))
+            return field(name,label,'password',128).replace('id="'+name+'"','id="'+ident+'"').replace('for="'+name+'"','for="'+ident+'"').replace('type="password"','type="password" autocomplete="'+('new-password" minlength="'+str(password_minimum(account['role']))+'"' if new else 'current-password"'))
         initials=''.join(word[0].upper() for word in account['name'].split()[:2]) or 'IV'
         body='<section class="profile-page"><div class="card profile-banner"><span class="profile-avatar">'+E(initials)+'</span><div><h2>'+E(account['name'])+'</h2><p>'+E(account['role'].title())+' · @'+E(account['username'])+'</p></div></div>'
         if message:body+='<div class="note profile-notice" role="status">'+E(message)+'</div>'
@@ -291,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             body+='<p>No recovery email is linked. Add and verify an email while you know your current password.</p>'+form('/recovery-enroll',field('email','Recovery email','email',254)+password_field('password','Current password','enroll_password'),u,'Send verification code')
             if pending:body+='<p>Verification pending for '+E(pending['email'])+'.</p>'+form('/recovery-confirm',field('code','Verification code',maxlength=80)+password_field('password','Current password','enroll_confirm_password'),u,'Verify recovery email')
         else:body+='<p>No recovery email is linked. Email enrollment requires a working email provider.</p>'
-        body+='<p class="profile-service muted">Email service: '+('Configured (delivery not verified)' if registration.mail_ready() else 'Not configured')+'.</p></article><article class="card profile-section"><h2>Change password</h2><p class="muted">Use your current Intern-V password and choose a new password of 12–128 characters. You will be signed out on all devices.</p>'
+        body+='<p class="profile-service muted">Email service: '+('Configured (delivery not verified)' if registration.mail_ready() else 'Not configured')+'.</p></article><article class="card profile-section"><h2>Change password</h2><p class="muted">Use your current Intern-V password. '+E(password_hint(account['role']))+' A longer password is recommended. You will be signed out on all devices.</p>'
         if google:body+='<p class="note">This changes your Intern-V password, not your Google password. If you have never set a local password, use password recovery with your verified email first.</p>'
         fields=password_field('current_password','Current password','current_password')+password_field('new_password','New password','new_password',True)+password_field('confirm_password','Confirm new password','confirm_password',True)
         body+=form('/profile-password',fields,u,'Change password')+'<p class="profile-service"><a href="/forgot-password">Forgot your Intern-V password?</a></p></article></div><p><a class="btn" href="'+('/workplace' if u['role']=='student' else '/portal')+'">Back to '+('workspace' if u['role']=='student' else 'dashboard')+'</a></p></section>'
@@ -338,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
         if u['role']=='student':
             intro='<div class="hero"><div><div class="eyebrow">STUDENT WORKSPACE</div><h1>Ready to continue learning?</h1><p>Open your internship dashboard to follow your learning path. Submit evidence here only when you need a human mentor to review your work.</p><a class="btn primary" href="/workplace">Open engineering workplace</a></div><div class="hero-graphic"><div class="line"><span>Submitted evidence</span><span>'+str(len(rows))+'</span></div></div></div><article class="card" style="margin:18px 0"><h2>Submit evidence for human review</h2>'+form('/submit',field('label','Submission title')+'<label for="evidenceFile">Select exported evidence JSON (optional)</label><input id="evidenceFile" type="file" accept=".json,application/json"><label for="evidenceText">Evidence JSON (file contents or paste)</label><textarea id="evidenceText" name="data" rows="6" required maxlength="2097152"></textarea>',u,'Submit to mentor')+'</article>'
         elif u['role']=='admin':
-            intro='<div class="stats">'+''.join(f'<article class="card stat"><small>{E(x["role"])}</small><strong>{x["n"]}</strong></article>' for x in users)+'</div><article class="card" style="margin-bottom:16px"><h2>Create mentor account</h2>'+form('/mentor',field('username','Username',maxlength=32)+field('name','Display name')+field('password','Temporary password (12+ characters)','password',128),u,'Create mentor')+'<p class="muted">Use a unique password. This beta does not implement password recovery or rotation UI.</p></article>'
+            intro='<div class="stats">'+''.join(f'<article class="card stat"><small>{E(x["role"])}</small><strong>{x["n"]}</strong></article>' for x in users)+'</div><article class="card" style="margin-bottom:16px"><h2>Create mentor account</h2>'+form('/mentor',field('username','Username',maxlength=32)+field('name','Display name')+field('password','Temporary password (12+ characters, uppercase/number/symbol)','password',128),u,'Create mentor')+'<p class="muted">Use a unique password. Mentors can change their password in My profile and recover it with a verified email.</p></article>'
             enabled=ai_test_mode()
             with connect() as c:
                 allowed=c.execute('SELECT users.username FROM ai_test_accounts JOIN users ON users.id=ai_test_accounts.user_id ORDER BY users.username').fetchall()
@@ -505,9 +512,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:email=registration.normalize_email(f.get('email',''))
                 except ValueError:return self.auth_page('reset','Invalid or expired reset code.',400)
                 password=f.get('password','');code=f.get('code','').strip()
-                if not 12<=len(password)<=128 or password!=f.get('confirm_password',''):return self.auth_page('reset','Use matching passwords of at least 12 characters.',400)
+                if not valid_password(password) or password!=f.get('confirm_password',''):return self.auth_page('reset',password_hint()+' Both passwords must match.',400)
                 if not reserve_limit('reset-attempt-global',60,60) or not reserve_limit('reset-attempt:'+recovery.digest(email),900,8):return self.auth_page('reset','Too many attempts. Try again later.',429)
-                if not recovery.valid_code(code) or not recovery.reset_password(connect,email,code,pw_hash(password),bool(DATABASE_URL)):return self.auth_page('reset','Invalid or expired reset code. Request another code.',400)
+                if not recovery.valid_code(code) or not recovery.reset_password(connect,email,code,pw_hash(password),bool(DATABASE_URL),privileged_password_ok=valid_password(password,'admin')):return self.auth_page('reset','Invalid or expired reset code, or password does not meet account requirements. Staff accounts require at least 12 characters.',400)
                 registration.deliver_message(email,'Intern-V password changed','Your Intern-V password has been changed. Previous sessions have been revoked.\nIf you did not make this change, contact the administrator immediately.')
                 return self.reply(200,layout('Password updated','<section class="auth-shell"><article class="card auth-card"><h1>Password updated</h1><p>Your previous sessions have been signed out. Sign in with your new password and existing username.</p><a class="btn primary" href="/login">Sign in</a></article></section>',auth=True),headers={'Set-Cookie':'cwe_session=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'})
             if path=='/register':
@@ -517,7 +524,8 @@ class Handler(BaseHTTPRequestHandler):
                 if f.get('website',''):return self.auth_page('register','Registration could not be completed.',400)
                 username=f.get('username','').strip().lower();name=f.get('name','').strip();password=f.get('password','')
                 email=registration.normalize_email(f.get('email',''))
-                if not re.fullmatch(r'[a-z0-9_.-]{3,32}',username) or not 1<=len(name)<=60 or not 12<=len(password)<=128:raise ValueError('Username 3–32 letters/numbers/dot/dash/underscore; name 1–60; password 12–128 characters.')
+                if not re.fullmatch(r'[a-z0-9_.-]{3,32}',username) or not 1<=len(name)<=60:raise ValueError('Username 3–32 letters/numbers/dot/dash/underscore; name 1–60.')
+                if not valid_password(password):return self.auth_page('register',password_hint(),400)
                 if not reserve_limit('register-global',3600,30) or not reserve_limit('register-email:'+hashlib.sha256(email.encode()).hexdigest(),3600,3):return self.auth_page('register','Registration limit reached. Try later.',429)
                 with connect() as c:
                     row=c.execute('INSERT INTO users(username,name,password,role) VALUES(?,?,?,?) RETURNING id',(username,name,pw_hash(password),'student')).fetchone()
@@ -568,7 +576,7 @@ class Handler(BaseHTTPRequestHandler):
                 current=f.get('current_password' if path=='/profile-password' else 'password','')
                 if not 1<=len(current)<=128:return self.security_page(u,'Enter your current password.',400)
                 new_password=f.get('new_password','')
-                if path=='/profile-password' and (not 12<=len(new_password)<=128 or new_password!=f.get('confirm_password','') or new_password==current):return self.security_page(u,'Choose a different new password of 12–128 characters and confirm it.',400)
+                if path=='/profile-password' and (not valid_password(new_password,u['role']) or new_password!=f.get('confirm_password','') or new_password==current):return self.security_page(u,password_hint(u['role'])+' Choose a different password and confirm it.',400)
                 if path!='/profile-password' and not registration.mail_ready():return self.security_page(u,'Email service is not configured.',503)
                 if path=='/profile-email-start':
                     try:new_email=registration.normalize_email(f.get('email',''))
@@ -690,7 +698,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.error_page('Not authorized.',403,u)
         except (ValueError,RecursionError)+INTEGRITY as exc:
             if path.startswith('/profile-') and u:return self.security_page(u,'Profile update could not be completed. Check your details and try again.',400)
-            if path=='/register':return self.auth_page('register','Check the details: username or email may already exist. Use a valid email and a password of at least 12 characters.',400)
+            if path=='/register':return self.auth_page('register','Check the details: username or email may already exist. Use a valid email and a password of at least 6 characters with an uppercase letter, number or symbol.',400)
             return self.error_page('Invalid submission or username/email already exists. '+(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,json.JSONDecodeError) else ''),400,u)
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--port',type=int,default=8080);parser.add_argument('--create-admin',action='store_true');args=parser.parse_args();init()
