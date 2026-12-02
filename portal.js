@@ -4,3 +4,7 @@ if(file)file.addEventListener('change',async()=>{const f=file.files[0];if(!f)ret
 
 // Finish OAuth on the same-origin document so the strict session cookie is available.
 if(document.querySelector('#googleContinue'))location.replace('/workplace');
+
+// Show immediate feedback without replacing the browser's native secure POST.
+const recoveryForm=document.querySelector('form[data-email-submit]');
+if(recoveryForm){recoveryForm.addEventListener('submit',()=>{const status=document.querySelector('#recovery-send-status');if(status)status.textContent='Sending verification code…';});}

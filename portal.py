@@ -200,6 +200,10 @@ class Handler(BaseHTTPRequestHandler):
             if not u:return self.redirect('/login')
             if u['role']!='admin':return self.error_page('Not authorized.',403,u)
             return self.email_admin_page(u)
+        if CLOUD and path in ('/recovery-enroll','/recovery-confirm','/profile-email-start','/profile-email-confirm'):
+            # A browser navigation never sends email or changes account state.
+            if not u:return self.redirect('/login')
+            return self.security_page(u,'Open the email form below, fill in the fields, and submit using the button. No verification email was sent.',400)
         if CLOUD and path in ('/profile','/account-security'):
             if not u:return self.redirect('/login')
             return self.security_page(u)
@@ -311,7 +315,7 @@ class Handler(BaseHTTPRequestHandler):
             return field(name,label,'password',128).replace('id="'+name+'"','id="'+ident+'"').replace('for="'+name+'"','for="'+ident+'"').replace('type="password"','type="password" autocomplete="'+('new-password" minlength="'+str(password_minimum(account['role']))+'"' if new else 'current-password"'))
         initials=''.join(word[0].upper() for word in account['name'].split()[:2]) or 'IV'
         body='<section class="profile-page"><div class="card profile-banner"><span class="profile-avatar">'+E(initials)+'</span><div><h2>'+E(account['name'])+'</h2><p>'+E(account['role'].title())+' · @'+E(account['username'])+'</p></div></div>'
-        if message:body+='<div class="note profile-notice" role="status">'+E(message)+'</div>'
+        if message:body+='<div class="'+('auth-error' if status>=400 else 'note profile-notice')+'" role="'+('alert' if status>=400 else 'status')+'">'+E(message)+'</div>'
         name=field('name','Full name').replace('type="text"','type="text" autocomplete="name" value="'+E(account['name'])+'"')
         body+='<div class="profile-layout"><article class="card profile-section"><h2>Personal information</h2><p class="muted">Your name is shared across your Intern-V account and workspace.</p>'+form('/profile-name',name,u,'Save name')+'<hr class="divider"><h2>Email address</h2>'
         if profile:
@@ -324,7 +328,9 @@ class Handler(BaseHTTPRequestHandler):
                 if changing:body+='<p>Verification pending for '+E(changing['email'])+'.</p>'+form('/profile-email-confirm',field('code','Verification code',maxlength=80).replace('type="text"','type="text" autocomplete="one-time-code"')+password_field('password','Current password','email_confirm_password'),u,'Verify new email')
                 body+='</details>'
         elif registration.mail_ready():
-            body+='<p>No recovery email is linked. Add and verify an email while you know your current password.</p>'+form('/recovery-enroll',field('email','Recovery email','email',254)+password_field('password','Current password','enroll_password'),u,'Send verification code')
+            body+='<p>No recovery email is linked. Add and verify an email while you know your current password.</p>'
+            if os.environ.get('CWE_EMAIL_FROM','').strip().lower().endswith('@resend.dev') or '@resend.dev>' in os.environ.get('CWE_EMAIL_FROM','').lower():body+='<p class="note">Resend test mode: enter the same email address you use to sign in to Resend. Other recipients cannot receive test emails.</p>'
+            body+=form('/recovery-enroll',field('email','Recovery email','email',254).replace('type="email"','type="email" autocomplete="email" autocapitalize="none" spellcheck="false"')+password_field('password','Current Intern-V password','enroll_password'),u,'Send verification code').replace('<form method="post"','<form data-email-submit method="post"').replace('type="submit"','type="submit" formmethod="post" formaction="/recovery-enroll"')+'<p class="muted" id="recovery-send-status" role="status" aria-live="polite"></p>'
             if pending:body+='<p>Verification pending for '+E(pending['email'])+'.</p>'+form('/recovery-confirm',field('code','Verification code',maxlength=80)+password_field('password','Current password','enroll_confirm_password'),u,'Verify recovery email')
         else:body+='<p>No recovery email is linked. Email enrollment requires a working email provider.</p>'
         body+='<p class="profile-service muted">Email service: '+('Configured (delivery not verified)' if registration.mail_ready() else 'Not configured')+'.</p></article><article class="card profile-section"><h2>Change password</h2><p class="muted">Use your current Intern-V password. '+E(password_hint(account['role']))+' A longer password is recommended. You will be signed out on all devices.</p>'
@@ -734,9 +740,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not account or len(password)>128 or not verify(password,account['password']):return self.security_page(u,'Current password is incorrect.',403)
                 if path=='/recovery-enroll':
                     if not reserve_limit('recovery-enroll-send:'+str(u['id']),3600,3) or not reserve_limit('recovery-enroll-global',3600,20):return self.security_page(u,'Email limit reached. Try later.',429)
-                    email=registration.normalize_email(f.get('email',''))
+                    try:email=registration.normalize_email(f.get('email',''))
+                    except ValueError:return self.security_page(u,'Enter a valid recovery email address.',400)
                     sent=recovery.start_enrollment(connect,u['id'],email,ORIGIN)
-                    return self.security_page(u,'Check your recovery email for a code.' if sent else 'Could not send verification. Check the address and email configuration.',200 if sent else 400)
+                    return self.security_page(u,'Verification email accepted by the provider. Check your inbox or spam folder and enter the code below.' if sent else 'Could not send verification. If using onboarding@resend.dev, use your Resend account email. Also check the sender settings, API key and whether the address is already linked.',200 if sent else 400)
                 if not recovery.finish_enrollment(connect,u['id'],f.get('code','').strip(),bool(DATABASE_URL)):return self.security_page(u,'Invalid or expired verification code.',400)
                 return self.security_page(u,'Recovery email verified. Password reset is now available.')
             if path=='/logout':

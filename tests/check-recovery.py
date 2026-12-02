@@ -56,6 +56,10 @@ with tempfile.TemporaryDirectory() as tmp:
         # Legacy administrator: current password, verified code, then email recovery.
         ac=csrf(a)
         enroll={'csrf':ac,'email':'admin@example.test','password':'OriginalPassword123'}
+        page=request('/account-security',cookie=a)[2]
+        assert b'<form data-email-submit method="post" action="/recovery-enroll">' in page and b'formmethod="post" formaction="/recovery-enroll"' in page
+        before=len(sent)
+        assert request('/recovery-enroll',cookie=a)[0]==400 and len(sent)==before
         assert request('/recovery-enroll',{**enroll,'csrf':'bad'},cookie=a)[0]==403
         assert request('/recovery-enroll',{**enroll,'password':'wrong'},cookie=a)[0]==403
         assert request('/recovery-enroll',enroll,cookie=a)[0]==200
