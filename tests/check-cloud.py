@@ -2,6 +2,7 @@
 PostgreSQL and live HTTPS require a provisioned service and separate smoke test.
 """
 import os
+os.environ['CWE_STUDENT_EMAIL_VERIFICATION']='true'
 if os.environ.get("DATABASE_URL"):raise SystemExit("Unset DATABASE_URL before running local tests.")
 import io, json, os, sys, tempfile, urllib.parse
 from pathlib import Path

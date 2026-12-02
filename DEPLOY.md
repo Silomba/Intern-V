@@ -93,3 +93,6 @@ Student registration, recovery and password changes accept 6–128 characters an
 
 ### Administrator email services
 Open `/admin/email` from the administrator dashboard. The page shows Resend configuration, sender, verification status and the latest test outcome for the signed-in admin. API keys remain in Render environment variables and are never displayed. Test messages go only to the admin's verified recovery address; provider acceptance is not proof of inbox delivery. An additive `email_admin_tests` table is initialized automatically on startup; it stores only the administrator ID, timestamp and provider acceptance result.
+
+### Student email verification switch
+`CWE_STUDENT_EMAIL_VERIFICATION` defaults to `false`. Students may register and sign in without receiving a code; unverified email addresses stay unverified in the database. Student email enrollment, changes by verification code and email password recovery are disabled, including direct POST endpoints and previously issued reset codes. Staff recovery remains available for verified staff accounts. Google authentication keeps its existing identity checks. To restore student verification, set the variable to `true` and redeploy; existing unverified students will again need verification if mail is configured. Do not use unverified addresses for ownership or account recovery.

@@ -15,6 +15,10 @@ def normalize_email(value):
         raise ValueError('Enter a valid email address.')
     return email
 
+def student_email_enabled():
+    # Independent from provider availability. Staff verification is unaffected.
+    return os.environ.get('CWE_STUDENT_EMAIL_VERIFICATION','false').strip().lower()=='true'
+
 def mail_ready():
     return bool(os.environ.get('RESEND_API_KEY','').strip() and os.environ.get('CWE_EMAIL_FROM','').strip())
 

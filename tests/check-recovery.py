@@ -1,5 +1,6 @@
 """Password recovery integration checks using temporary SQLite and mocked email delivery."""
 import os
+os.environ['CWE_STUDENT_EMAIL_VERIFICATION']='true'
 if os.environ.get('DATABASE_URL'):raise SystemExit('Unset DATABASE_URL before tests.')
 import io, re, sys, tempfile, urllib.parse
 from pathlib import Path

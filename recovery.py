@@ -20,8 +20,8 @@ def request_reset(connect,email,origin):
     if not registration.mail_ready():return
     now=int(time.time())
     with connect() as c:
-        row=c.execute('SELECT users.id,username FROM users JOIN account_profiles ON account_profiles.user_id=users.id WHERE email=? AND email_verified=1 AND NOT EXISTS (SELECT 1 FROM account_suspensions WHERE user_id=users.id)',(email,)).fetchone()
-        if not row:return
+        row=c.execute('SELECT users.id,username,users.role FROM users JOIN account_profiles ON account_profiles.user_id=users.id WHERE email=? AND email_verified=1 AND NOT EXISTS (SELECT 1 FROM account_suspensions WHERE user_id=users.id)',(email,)).fetchone()
+        if not row or (row['role']=='student' and not registration.student_email_enabled()):return
         code=secrets.token_urlsafe(32)
         c.execute('INSERT INTO password_resets(user_id,token_hash,expires) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires',(row['id'],digest(code),now+900))
     sent=registration.deliver_message(email,'Intern-V password reset','A password reset was requested for your Intern-V account.\n\nUsername: '+row['username']+'\nOpen '+origin+'/reset-password and enter this single-use code:\n'+code+'\n\nThis code expires in 15 minutes. If you did not request a reset, ignore this email. Never share the code.')
@@ -32,7 +32,7 @@ def reset_password(connect,email,code,new_hash,postgres=False,*,privileged_passw
     if not valid_code(code):return False
     with connect() as c:
         row=c.execute('SELECT users.id,users.role FROM users JOIN account_profiles ON account_profiles.user_id=users.id WHERE email=? AND email_verified=1 AND NOT EXISTS (SELECT 1 FROM account_suspensions WHERE user_id=users.id)'+(' FOR UPDATE OF users' if postgres else ''),(email,)).fetchone()
-        if not row or (row['role']!='student' and not privileged_password_ok):return False
+        if not row or (row['role']=='student' and not registration.student_email_enabled()) or (row['role']!='student' and not privileged_password_ok):return False
         uid=row['id']
         used=c.execute('DELETE FROM password_resets WHERE user_id=? AND token_hash=? AND expires>? RETURNING user_id',(uid,digest(code),int(time.time()))).fetchone()
         if not used:return False

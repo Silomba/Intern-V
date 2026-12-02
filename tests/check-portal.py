@@ -19,7 +19,8 @@ with tempfile.TemporaryDirectory() as temp:
  admin=post(a,'/login',dict(username='admin',password='AdminTestPass123'));assert 'Create mentor account' in admin
  post(a,'/mentor',dict(csrf=csrf(admin),username='mentor',name='Mentor Test',password='MentorTestPass123'))
  student=post(s,'/login',dict(username='student',password='StudentTest123'));assert 'my-reviews.js' in student;assert 'CWE_ACCOUNT' in get(s,'/account.js');assert 'projects.js' in get(s,'/workplace');assert 'onboarding.js' in get(s,'/workplace');assert 'openTour' in get(s,'/onboarding.js')
- denied(lambda:post(s,'/mentor',dict(csrf=csrf(student),username='bad',name='Bad',password='BadPassword123')))
+ student_csrf=__import__('json').loads(get(s,'/api/reviews'))['csrf']
+ denied(lambda:post(s,'/mentor',dict(csrf=student_csrf,username='bad',name='Bad',password='BadPassword123')))
  denied(lambda:post(s,'/submit',dict(csrf='invalid',label='Invalid',data='{}')))
  student_csrf=__import__('json').loads(get(s,'/api/reviews'))['csrf'];result=post(s,'/submit',dict(csrf=student_csrf,label='Test evidence',data='{"test":true}'));assert 'Test evidence' in get(s,'/api/reviews')
  other=post(o,'/login',dict(username='other',password='OtherTestPass123'));assert 'Test evidence' not in other;denied(lambda:get(o,'/download?id=1'))
