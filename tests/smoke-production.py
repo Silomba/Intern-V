@@ -51,10 +51,10 @@ check('/my-library', 303, redirect='/login')
 check('/admin/email', 303, redirect='/login')
 for route in ('/api/backup', '/api/ai/status', '/api/announcement', '/account-data/export', '/account.js'):
     check(route, 403)
-for name in ('styles.css', 'platform-upgrade.js', 'account-lifecycle.js', 'study-library.js'):
+for name in ('styles.css', 'platform-upgrade.js', 'account-lifecycle.js', 'study-library.js', 'easy-workplace.js', 'app.js'):
     check('/' + name, 200, local='web/' + name)
 check('/smoke-nonexistent-page', 404)
 if failures:
     print('FAILED CHECKS: ' + ', '.join(failures))
     sys.exit(1)
-print('PASS: all 20 read-only production smoke checks')
+print('PASS: all 22 read-only production smoke checks')

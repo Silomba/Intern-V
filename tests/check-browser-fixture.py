@@ -15,6 +15,27 @@ with sync_playwright() as p:
     for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js']:page.add_script_tag(content=(root/js).read_text())
     page.locator('#moreNav summary').click()
     assert 'Welcome,' in page.locator('h1').inner_text()
+    assert page.locator('.home-next .eyebrow').inner_text()=='START LEARNING'
+    assert page.locator('.home-next [data-open]').inner_text()=='Start new assignment'
+    # Rendering Home and allocating an untouched record must not count as starting.
+    page.evaluate('record(recommend());render("home")')
+    assert page.locator('.home-next [data-open]').inner_text()=='Start new assignment'
+    saved_state=page.evaluate('JSON.stringify(state)')
+    page.locator('.home-next [data-open]').click()
+    assert page.evaluate('view==="workspace"&&status(mission(state.current))==="In progress"')
+    page.locator('[data-view="home"]').click()
+    assert page.locator('.home-next [data-open]').inner_text()=='Continue assignment'
+    page.evaluate('record(recommend()).status="Needs revision";render("home")')
+    assert page.locator('.home-next [data-open]').inner_text()=='Revise assignment'
+    page.evaluate('record(recommend()).status="Complete";render("home")')
+    assert page.locator('.home-next [data-open]').inner_text()=='Start new assignment'
+    page.evaluate('MISSIONS.forEach(m=>record(m).status="Complete");render("home")')
+    assert page.locator('.home-next [data-open]').inner_text()=='Review assignment'
+    page.evaluate('(saved)=>{state=JSON.parse(saved);save();render("home")}',saved_state)
+    page.locator('.home-grid [data-go="workspace"]').click()
+    page.locator('[data-view="home"]').click()
+    assert page.locator('.home-next [data-open]').inner_text()=='Continue assignment'
+    page.evaluate('(saved)=>{state=JSON.parse(saved);save();render("home")}',saved_state)
     assert page.locator('.home-grid .home-tile').count()==6
     assert page.locator('.home-grid a[href="/my-library"]').is_visible()
     assert not page.locator('.home-extra').first.evaluate('(el)=>el.open')

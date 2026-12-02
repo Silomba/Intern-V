@@ -7,11 +7,14 @@
  const nav=(label,target,extra='')=>'<button class="btn '+extra+'" data-go="'+target+'">'+label+'</button>';
  function homeScreen(){
   const done=completed().length, rec=recommend(), total=MISSIONS.length, projects=PROJECTS.filter(p=>repoDone(p)).length, allDone=done===total;
+  const nextStatus=status(rec);
+  const nextHeading=allDone?'KEEP PRACTISING':nextStatus==='Needs revision'?'REVISE ASSIGNMENT':nextStatus==='In progress'?'CONTINUE LEARNING':'START LEARNING';
+  const nextLabel=allDone?'Review assignment':nextStatus==='Needs revision'?'Revise assignment':nextStatus==='In progress'?'Continue assignment':'Start new assignment';
   const first=(String(state.name||'Student').trim().split(/\s+/)[0]||'Student');
   const tiles=[['Learn','roadmap','Learning path'],['Projects','projects','Coding practice'],['My Library','/my-library','Notes & study'],['AI Tools','ai-tools','Mentor & interviews'],['My progress','skills','Skills & results'],['My assignment','workspace','Current task']];
   const tile=([title,target,caption])=>{const inside='<span class="home-tile-title">'+title+'</span><small>'+caption+'</small><span class="home-arrow" aria-hidden="true">›</span>';return target.startsWith('/')?'<a class="card home-tile" href="'+target+'">'+inside+'</a>':'<button type="button" class="card home-tile" data-go="'+target+'">'+inside+'</button>';};
   return '<section class="home-heading"><h1>Welcome, '+esc(first)+'</h1><p class="muted">Your internship at a glance</p></section>'+
-   '<section class="card home-next"><div class="eyebrow">'+(allDone?'KEEP PRACTISING':'CONTINUE LEARNING')+'</div><h2>'+esc(rec.title)+'</h2><p class="muted">'+esc(rec.id)+' · '+esc(rec.level)+'</p><div class="actions">'+openBtn(rec,allDone?'Review assignment':'Continue assignment')+'</div></section>'+
+   '<section class="card home-next"><div class="eyebrow">'+nextHeading+'</div><h2>'+esc(rec.title)+'</h2><p class="muted">'+esc(rec.id)+' · '+esc(rec.level)+'</p><div class="actions">'+openBtn(rec,nextLabel)+'</div></section>'+
    '<section class="home-metrics" aria-label="Progress overview"><article class="card"><small>Assignments</small><strong>'+done+' / '+total+'</strong>'+progress(percent(done,total))+'</article><article class="card"><small>Projects</small><strong>'+projects+' / '+PROJECTS.length+'</strong>'+progress(percent(projects,PROJECTS.length))+'</article></section>'+
    '<section class="home-actions"><h2>Workspace</h2><div class="home-grid">'+tiles.map(tile).join('')+'</div></section>'+
    '<details class="card home-extra"><summary>More workplace tools</summary><div class="home-links">'+[['All assignments','backlog'],['Team messages','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+
