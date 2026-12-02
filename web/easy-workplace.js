@@ -8,17 +8,15 @@
  function homeScreen(){
   const done=completed().length, rec=recommend(), total=MISSIONS.length, projects=PROJECTS.filter(p=>repoDone(p)).length, allDone=done===total;
   const first=(String(state.name||'Student').trim().split(/\s+/)[0]||'Student');
-  return '<section class="welcome-simple"><div><div class="eyebrow">YOUR VIRTUAL INTERNSHIP</div><h1>Welcome, '+esc(first)+'</h1><p>Learn by completing practical engineering work, one assignment at a time.</p></div><span class="simple-pill">Self-paced training</span></section>'+
-   '<section class="next-step card"><div><span class="eyebrow">'+(allDone?'KEEP PRACTISING':'YOUR NEXT STEP')+'</span><h2>'+esc(rec.title)+'</h2><p>'+esc(rec.id)+' · '+esc(rec.level)+' · '+esc(TRACKS[rec.track])+'</p><p>Read the task, make your changes, run checks and submit your evidence.</p><div class="actions">'+openBtn(rec,allDone?'Review assignment':'Continue learning')+nav('See learning path','roadmap')+'</div></div><div class="step-progress"><strong>'+done+' / '+total+'</strong><p>Assignments completed</p>'+progress(percent(done,total))+'<p>'+projects+' / '+PROJECTS.length+' project reviews passed</p></div></section>'+
-   '<section class="card study-home"><h2>My Library</h2><p>Import your notes, focus with a study timer and learn with ELI.</p><a class="btn primary" href="/my-library">Open My Library</a></section>'+
-   '<section class="simple-section"><h2>What would you like to do?</h2><div class="simple-grid">'+[
-    ['Learn','Follow the 12-week roadmap at your own pace.','roadmap','Open learning path'],
-    ['Practice coding','Repair existing projects and run regression tests.','projects','Browse projects'],
-    ['AI Tools','Access ELI mentoring, technical interviews and code reviews.','ai-tools','Explore AI tools'],
-    ['View progress','See skills, practice scores and completed work.','skills','View progress']
-   ].map(([title,desc,target,label])=>'<article class="card simple-choice"><h3>'+title+'</h3><p>'+desc+'</p>'+nav(label,target)+'</article>').join('')+'</div></section>'+
-   '<details class="card simple-details"><summary>Explore the full workplace</summary><p>Use these optional tools when you are ready for more realistic workplace practice.</p><div class="actions">'+[['All assignments','backlog'],['Team messages','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+
-   '<section class="card simple-help"><h2>Save and share your work</h2><p>Practice progress is stored in this browser. Export your portfolio or back up your workspace to your account before changing devices.</p><div class="actions">'+nav('Portfolio','portfolio')+nav('Settings & backups','settings')+'</div></section>';
+  const tiles=[['Learn','roadmap','Learning path'],['Projects','projects','Coding practice'],['My Library','/my-library','Notes & study'],['AI Tools','ai-tools','Mentor & interviews'],['My progress','skills','Skills & results'],['My assignment','workspace','Current task']];
+  const tile=([title,target,caption])=>{const inside='<span class="home-tile-title">'+title+'</span><small>'+caption+'</small><span class="home-arrow" aria-hidden="true">›</span>';return target.startsWith('/')?'<a class="card home-tile" href="'+target+'">'+inside+'</a>':'<button type="button" class="card home-tile" data-go="'+target+'">'+inside+'</button>';};
+  return '<section class="home-heading"><h1>Welcome, '+esc(first)+'</h1><p class="muted">Your internship at a glance</p></section>'+
+   '<section class="card home-next"><div class="eyebrow">'+(allDone?'KEEP PRACTISING':'CONTINUE LEARNING')+'</div><h2>'+esc(rec.title)+'</h2><p class="muted">'+esc(rec.id)+' · '+esc(rec.level)+'</p><div class="actions">'+openBtn(rec,allDone?'Review assignment':'Continue assignment')+'</div></section>'+
+   '<section class="home-metrics" aria-label="Progress overview"><article class="card"><small>Assignments</small><strong>'+done+' / '+total+'</strong>'+progress(percent(done,total))+'</article><article class="card"><small>Projects</small><strong>'+projects+' / '+PROJECTS.length+'</strong>'+progress(percent(projects,PROJECTS.length))+'</article></section>'+
+   '<section class="home-actions"><h2>Workspace</h2><div class="home-grid">'+tiles.map(tile).join('')+'</div></section>'+
+   '<details class="card home-extra"><summary>More workplace tools</summary><div class="home-links">'+[['All assignments','backlog'],['Team messages','inbox'],['Sprint planning','sprint'],['Team & standups','team'],['Incident lab','incident'],['Handbook','library'],['Portfolio','portfolio']].map(([label,target])=>nav(label,target)).join('')+'</div></details>'+
+   '<details class="card home-extra"><summary>Settings & data</summary><p>Progress is stored in this browser. Export or back up your work before switching devices.</p><div class="actions">'+nav('Settings & backups','settings')+'</div></details>'+
+   '<button class="btn home-guide" type="button" data-home-guide>Quick start guide</button>';
  }
  const aiViews=new Set(['ai','reviews','interview']);let aiTestStatus=null,aiStatusPending=false;
  async function readAIStatus(){
@@ -34,9 +32,9 @@
    ['AI Code Review','Request feedback on a submitted revision, investigate evidence-linked findings and improve your implementation.','reviews','Open code review']
   ];
   return page('AI Tools','Your engineering AI features in one place. Choose the tool that matches your current task.','ELI / ENGINEERING ASSISTANCE')+
-   '<div class="ai-hub-grid">'+tools.map(([title,desc,target,label])=>'<article class="card ai-hub-card"><h2>'+title+'</h2><p>'+desc+'</p>'+
+   '<div class="ai-hub-grid">'+tools.map(([title,desc,target,label])=>'<article class="card ai-hub-card"><h2>'+title+'</h2><details class="ux-detail"><summary>About this tool</summary><p>'+desc+'</p></details>'+
     (target==='reviews'&&!window.CWE_ACCOUNT?'<p class="muted">Sign in to your Intern-V account to save and request reviews.</p>':nav(label,target,'primary'))+'</article>').join('')+'</div>'+
-   '<div class="note ai-hub-note"><p id="aiProviderStatus">'+(aiTestStatus?.enabled?esc((aiTestStatus.providerName||'OpenAI')+' · '+(aiTestStatus.model||'Configured model')):'Checking live provider…')+'</p><strong id="aiDeveloperStatus">'+(aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.')+'</strong><p>Live AI requires a configured provider and available quota. Offline guidance and question banks are labelled separately. AI assistance is restricted in independent assessment mode.</p></div>';
+   '<div class="note ai-hub-note"><p id="aiProviderStatus">'+(aiTestStatus?.enabled?esc((aiTestStatus.providerName||'OpenAI')+' · '+(aiTestStatus.model||'Configured model')):'Checking live provider…')+'</p><strong id="aiDeveloperStatus">'+(aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.')+'</strong><details class="ux-detail"><summary>Availability & limitations</summary><p>Live AI requires a configured provider and available quota. Offline guidance and question banks are labelled separately. AI assistance is restricted in independent assessment mode.</p></details></div>';
  }
  render=function(next=view){
   if(next==='ai-tools'){view=next;updateChrome();root.innerHTML=aiTools();readAIStatus();}
@@ -45,7 +43,7 @@
   if(view==='home'){root.innerHTML=homeScreen();if(!storageOK)root.insertAdjacentHTML('afterbegin','<div class="callout">Browser storage is unavailable. Export your work before leaving.</div>');}
   const crumb=$('#crumb');if(crumb&&names[view])crumb.textContent=names[view];
   if(more.has(view))document.getElementById('moreNav').open=true;
-  if(view==='workspace'||view==='repo')root.insertAdjacentHTML('afterbegin','<div class="simple-workflow" aria-label="Suggested workflow"><strong>How to complete this task</strong><span>1. Read the brief</span><span>2. Edit or answer</span><span>3. Run checks</span><span>4. Submit or review</span></div>');
+  if(view==='workspace'||view==='repo')root.insertAdjacentHTML('afterbegin','<details class="ux-detail workflow-guide"><summary>How to complete this task</summary><ol><li>Read the brief</li><li>Edit or answer</li><li>Run checks</li><li>Submit or review</li></ol></details>');
   const active=aiViews.has(view)?'ai-tools':view==='repo'?'projects':view==='workspace'?'roadmap':view;document.querySelectorAll('.mobile-tabs [data-go]').forEach(b=>{b.classList.toggle('active',b.dataset.go===active);if(b.dataset.go===active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  };
  // Keep the compact header and mobile navigation in sync with the existing app.
@@ -56,6 +54,7 @@
  scrim.addEventListener('click',()=>{closeMenu();menu.focus();});
  menu.addEventListener('click',()=>{account.open=false;});
  window.addEventListener('resize',()=>{if(!window.matchMedia('(max-width:760px)').matches)closeMenu();});
+ document.addEventListener('click',e=>{if(e.target.closest('[data-home-guide]'))$('#replayTour').click();});
  document.addEventListener('click',e=>{if(account.open&&!account.contains(e.target))account.open=false;if(account.contains(e.target)&&e.target.closest('button'))account.open=false;});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(account.open){account.open=false;account.querySelector('summary').focus();}else if(sidebar.classList.contains('open')){closeMenu();menu.focus();}}});
  if(window.CWE_ACCOUNT?.cloud)$('#headerProfile').hidden=false;

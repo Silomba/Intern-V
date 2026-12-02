@@ -16,3 +16,5 @@ html[data-theme=dark] :is(input,select,textarea,.btn:not(.primary),.tag){backgro
 html[data-theme=dark] :is(a,.sidebar nav button,.mobile-tabs button,.account-popover button){color:#bacaff!important}
 html[data-theme=dark] .iv-announcement{background:#23365a;color:#e5e7eb}
 html[data-theme=dark] :is(th,td){color:#e5e7eb;border-color:#46536a}
+
+html[data-theme=dark] .ux-detail summary{color:#bacaff}html[data-theme=dark] .home-tile,html[data-theme=dark] .home-tile small,html[data-theme=dark] .home-arrow{color:#cbd5e1!important}html[data-theme=dark] .home-tile:hover{background:#293751!important}
