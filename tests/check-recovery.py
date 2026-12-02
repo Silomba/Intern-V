@@ -61,7 +61,19 @@ with tempfile.TemporaryDirectory() as tmp:
         assert request('/recovery-enroll',enroll,cookie=a)[0]==200
         enroll_code=code()
         assert request('/recovery-confirm',{'csrf':ac,'code':enroll_code,'password':'OriginalPassword123'},cookie=a)[0]==200
-        assert request('/email-test',{'csrf':ac},cookie=a)[0]==200
+        assert request('/admin/email')[0]==303
+        student_cookie=login('student','Test1!')
+        assert request('/admin/email',cookie=student_cookie)[0]==403
+        assert request('/email-test',{'csrf':csrf(student_cookie)},cookie=student_cookie)[0]==403
+        assert request('/email-test',{'csrf':'wrong'},cookie=a)[0]==403
+        assert b'No test results recorded' in request('/admin/email',cookie=a)[2]
+        assert request('/email-test',{'csrf':ac,'email':'other@example.test'},cookie=a)[0]==200
+        assert sent[-1][0]=='admin@example.test'
+        assert b'Provider accepted' in request('/admin/email',cookie=a)[2]
+        with patch.object(registration,'deliver_message',return_value=False):
+            assert request('/email-test',{'csrf':ac},cookie=a)[0]==503
+        assert b'Provider rejected or unavailable' in request('/admin/email',cookie=a)[2]
+        with portal.connect() as c:assert c.execute('SELECT accepted FROM email_admin_tests WHERE user_id=?',(admin,)).fetchone()['accepted']==0
         assert request('/forgot-password',{'email':'admin@example.test'})[0]==200
         admin_code=code()
         assert request('/reset-password',{**form,'email':'admin@example.test','code':admin_code})[0]==400

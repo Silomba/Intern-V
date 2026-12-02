@@ -90,3 +90,6 @@ Exact validated mentor, review and evaluation responses are cached per authentic
 
 ### Password policy
 Student registration, recovery and password changes accept 6–128 characters and require at least one uppercase letter, digit or printable non-whitespace symbol. Longer unique passwords are recommended. Mentor and administrator accounts retain a minimum of 12 characters with the same character requirement; cloud administrator bootstrap still requires 16 characters. Existing passwords remain valid for login until changed. Recovery and profile protections remain unchanged.
+
+### Administrator email services
+Open `/admin/email` from the administrator dashboard. The page shows Resend configuration, sender, verification status and the latest test outcome for the signed-in admin. API keys remain in Render environment variables and are never displayed. Test messages go only to the admin's verified recovery address; provider acceptance is not proof of inbox delivery. An additive `email_admin_tests` table is initialized automatically on startup; it stores only the administrator ID, timestamp and provider acceptance result.

@@ -5,7 +5,8 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS account_profiles(
 user_id INTEGER PRIMARY KEY REFERENCES users(id), email TEXT UNIQUE NOT NULL,
 email_verified INTEGER NOT NULL DEFAULT 0 CHECK(email_verified IN (0,1)),
 verification_hash TEXT, verification_expires BIGINT);
-CREATE TABLE IF NOT EXISTS account_suspensions(user_id INTEGER PRIMARY KEY REFERENCES users(id));"""
+CREATE TABLE IF NOT EXISTS account_suspensions(user_id INTEGER PRIMARY KEY REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS email_admin_tests(user_id INTEGER PRIMARY KEY REFERENCES users(id), tested_at BIGINT NOT NULL, accepted INTEGER NOT NULL CHECK(accepted IN (0,1)));"""
 HONEYPOT='<div hidden aria-hidden="true"><label for="website">Leave blank</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>'
 
 def normalize_email(value):

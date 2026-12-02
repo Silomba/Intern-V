@@ -196,6 +196,10 @@ class Handler(BaseHTTPRequestHandler):
         if CLOUD and path in ('/auth/google/start',google_signin.CALLBACK):return self.google_auth(path,u)
         if CLOUD and path in ('/forgot-password','/reset-password'):
             return self.auth_page('forgot' if path=='/forgot-password' else 'reset')
+        if CLOUD and path=='/admin/email':
+            if not u:return self.redirect('/login')
+            if u['role']!='admin':return self.error_page('Not authorized.',403,u)
+            return self.email_admin_page(u)
         if CLOUD and path in ('/profile','/account-security'):
             if not u:return self.redirect('/login')
             return self.security_page(u)
@@ -269,6 +273,31 @@ class Handler(BaseHTTPRequestHandler):
         if google:google='<div class="auth-divider"><span>or</span></div>'+google
         body='<section class="auth-shell"><article class="card auth-card"><div class="auth-heading"><h1>'+E(title)+'</h1><p>'+E(description)+'</p></div>'+alert+controls+google+verification+switch+'</article><p class="auth-caption">Practical workplace training · Not an employment placement</p></section>'
         return self.reply(status,layout(title,body,auth=True))
+    def email_admin_page(self,u,message='',status=200):
+        if u['role']!='admin':return self.error_page('Not authorized.',403,u)
+        with connect() as c:
+            profile=c.execute('SELECT email_verified FROM account_profiles WHERE user_id=?',(u['id'],)).fetchone()
+            last=c.execute('SELECT tested_at,accepted FROM email_admin_tests WHERE user_id=?',(u['id'],)).fetchone()
+        key_set=bool(os.environ.get('RESEND_API_KEY','').strip())
+        sender=os.environ.get('CWE_EMAIL_FROM','').strip()
+        ready=registration.mail_ready()
+        verified=bool(profile and profile['email_verified']==1)
+        body='<div class="admin-console"><section class="admin-hero"><div><div class="eyebrow">INTERN-V / ADMINISTRATION</div><h2>Email services</h2><p>Manage transactional email for account verification, recovery and security notifications.</p></div><a class="btn" href="/portal#services">Back to dashboard</a></section>'
+        if message:body+='<div class="'+('note' if status<400 else 'auth-error')+'" role="status">'+E(message)+'</div>'
+        body+='<section class="card admin-section"><h2>Provider configuration</h2>'
+        for label,value in [('Provider','Resend'),('Service status','Configured' if ready else 'Not configured'),('API key','Set in server environment' if key_set else 'Missing'),('Sender address',sender or 'Missing'),('Administrator recovery email','Verified' if verified else 'Not verified')]:
+            body+='<div class="admin-service"><strong>'+E(label)+'</strong><span>'+E(value)+'</span></div>'
+        body+='<p class="muted">The API key is never shown here or stored in the application database. Configuration is not proof of delivery.</p></section>'
+        body+='<section class="card admin-section"><h2>Send a test email</h2><p>Tests are sent only to your own verified recovery address. Up to three tests per hour.</p>'
+        if ready and verified:body+=form('/email-test','',u,'Send test email')
+        else:body+='<p class="note">Configure Resend and verify your own recovery email before sending a test.</p>'
+        body+='<p><a class="btn" href="/account-security">Manage my recovery email</a></p>'
+        if last:body+='<div class="admin-service"><strong>Last test result</strong><span>'+('Provider accepted' if last['accepted'] else 'Provider rejected or unavailable')+' · '+E(time.strftime('%Y-%m-%d %H:%M UTC',time.gmtime(last['tested_at'])))+'</span></div><p class="muted">This is a historical result for your account. Provider acceptance does not confirm inbox delivery; check your inbox or spam folder.</p>'
+        else:body+='<p class="muted">No test results recorded for your account.</p>'
+        body+='</section><section class="card admin-section"><h2>Email capabilities</h2><div class="admin-service"><strong>Registration verification</strong><span>'+('Available' if ready else 'Not configured')+'</span></div><div class="admin-service"><strong>Password recovery</strong><span>'+('Verified accounts only' if ready else 'Not configured')+'</span></div><div class="admin-service"><strong>Email changes and security alerts</strong><span>'+('Available' if ready else 'Not configured')+'</span></div></section>'
+        body+='<section class="card admin-section"><h2>Setup instructions</h2><ol><li>Create or sign in to your Resend account.</li><li>Verify a sending domain and create a sending API key.</li><li>In Render, open the Intern-V service environment settings. Set <code>RESEND_API_KEY</code> and <code>CWE_EMAIL_FROM</code> (an authorized sender on your verified domain).</li><li>Save the environment settings and deploy. Return here to verify your recovery address and send a test.</li></ol><div class="actions"><a class="btn" href="https://resend.com/">Open Resend</a><a class="btn" href="https://dashboard.render.com/">Open Render</a></div></section></div>'
+        return self.reply(status,layout('Email services',body,u))
+
     def security_page(self,u,message='',status=200):
         with connect() as c:
             account=c.execute('SELECT name,username,role FROM users WHERE id=?',(u['id'],)).fetchone()
@@ -403,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
         intro+='<article class="card" style="margin-bottom:16px"><h2>AI provider diagnostics</h2><p>Provider: '+E(ai_service.provider_name())+' · Model: '+E(ai_service.model())+'</p><p>'+('API key configured. Live response not yet verified by this page.' if ai_service.configured() else E(ai_service.configuration_error()))+'</p><p>Send a small synthetic engineering question only. No student data or secrets are included. Provider quotas and charges may apply.</p>'+form('/ai-provider-test','',u,'Test AI connection')+'</article>'
         intro+='</section><section class="card admin-section" id="services"><h2>Service configuration</h2><div class="admin-service"><strong>AI provider</strong><span>'+('Configured' if ai_service.configured() else 'Not configured')+'</span></div>'
         if CLOUD:
-            intro+='<div class="admin-service"><strong>Email services</strong><span>'+('Configured; delivery not verified' if registration.mail_ready() else 'Not configured')+'</span></div><p class="muted">Configuration indicators are not live health checks.</p><a class="btn" href="/account-security">Recovery email &amp; test delivery</a>'
+            intro+='<div class="admin-service"><strong>Email services</strong><span>'+('Configured; delivery not verified' if registration.mail_ready() else 'Not configured')+'</span></div><p class="muted">Configuration indicators are not live health checks.</p><a class="btn" href="/admin/email">Manage email services</a>'
         intro+='</section><section id="reviews" class="admin-section"><h2>Submitted work</h2><p class="muted">Human review queue · latest submissions first. Automated reviews do not count as human feedback.</p><div class="stack">'
         for r in rows:
             feedback=''.join(f'<div class="note" style="margin-top:10px"><strong>{E(a["mentor"])} · {E(a["created"])}</strong><p style="white-space:pre-wrap">{E(a["feedback"])}</p></div>' for a in reviews[r['id']]) or '<p class="muted">Awaiting human review.</p>'
@@ -688,15 +717,17 @@ class Handler(BaseHTTPRequestHandler):
                     subject='Intern-V password changed' if path=='/profile-password' else 'Intern-V recovery email changed'
                     registration.deliver_message(notify,subject,'Your account security details were changed and previous sessions were revoked. If this was not you, contact the administrator.')
                 return self.redirect('/login',cookie='cwe_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
-            if CLOUD and path in ('/recovery-enroll','/recovery-confirm','/email-test'):
+            if CLOUD and path=='/email-test':
+                if u['role']!='admin':return self.error_page('Not authorized.',403,u)
+                if not registration.mail_ready():return self.email_admin_page(u,'Email service is not configured.',503)
+                with connect() as c:profile=c.execute('SELECT email FROM account_profiles WHERE user_id=? AND email_verified=1',(u['id'],)).fetchone()
+                if not profile:return self.email_admin_page(u,'Verify your own recovery email first.',400)
+                if not reserve_limit('mail-test:'+str(u['id']),3600,3):return self.email_admin_page(u,'Test email limit reached.',429)
+                sent=registration.deliver_message(profile['email'],'Intern-V email test','This is an Intern-V email delivery test. No account data was changed.')
+                with connect() as c:c.execute('INSERT INTO email_admin_tests(user_id,tested_at,accepted) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET tested_at=excluded.tested_at,accepted=excluded.accepted',(u['id'],int(time.time()),int(sent)))
+                return self.email_admin_page(u,'Provider accepted the test email. Check your inbox.' if sent else 'Provider rejected the test email or was unavailable. Check Render email configuration and logs.',200 if sent else 503)
+            if CLOUD and path in ('/recovery-enroll','/recovery-confirm'):
                 if not registration.mail_ready():return self.security_page(u,'Email service is not configured.',503)
-                if path=='/email-test':
-                    if u['role']!='admin':return self.error_page('Not authorized.',403,u)
-                    if not reserve_limit('mail-test:'+str(u['id']),3600,3):return self.security_page(u,'Test email limit reached.',429)
-                    with connect() as c:profile=c.execute('SELECT email FROM account_profiles WHERE user_id=? AND email_verified=1',(u['id'],)).fetchone()
-                    if not profile:return self.security_page(u,'Verify your own recovery email first.',400)
-                    sent=registration.deliver_message(profile['email'],'Intern-V email test','Your Intern-V email provider accepted this test message. No account data was changed.')
-                    return self.security_page(u,'Provider accepted the test email. Check your inbox.' if sent else 'Provider rejected the test email. Check the Render email configuration and logs.',200 if sent else 503)
                 if not reserve_limit('recovery-enroll-attempt:'+str(u['id']),900,8):return self.security_page(u,'Too many attempts. Try later.',429)
                 with connect() as c:account=c.execute('SELECT password FROM users WHERE id=?',(u['id'],)).fetchone()
                 password=f.get('password','')
