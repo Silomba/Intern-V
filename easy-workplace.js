@@ -24,7 +24,7 @@
   if(!window.CWE_ACCOUNT||aiStatusPending)return;
   aiStatusPending=true;
   try{const res=await fetch('/api/ai/status',{cache:'no-store',credentials:'same-origin'});aiTestStatus=res.ok?await res.json():null;}catch{aiTestStatus=null;}
-  finally{aiStatusPending=false;const el=$('#aiDeveloperStatus');if(view==='ai-tools'&&el){el.textContent=aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.';const providerEl=$('#aiProviderStatus');if(providerEl)providerEl.textContent=aiTestStatus?.enabled?(aiTestStatus.providerName||'OpenAI')+' · '+(aiTestStatus.model||'Configured model')+' · Configured, not yet tested':'Live provider unavailable';}}
+  finally{aiStatusPending=false;const el=$('#aiDeveloperStatus');if(view==='ai-tools'&&el){el.textContent=aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.';const providerEl=$('#aiProviderStatus');if(providerEl)providerEl.textContent=aiTestStatus?.enabled?(aiTestStatus.providerName||'OpenAI')+' · '+(aiTestStatus.model||'Configured model')+' · Configured, not yet tested':(aiTestStatus?.configurationError||'Live provider unavailable');}}
  }
  function aiTools(){
   const tools=[

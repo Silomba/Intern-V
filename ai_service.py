@@ -22,7 +22,17 @@ class AIError(Exception):
 def provider():return os.environ.get('CWE_AI_PROVIDER','openai').strip().lower() or 'openai'
 def provider_name():return {'openai':'OpenAI','groq':'Groq'}.get(provider(),'Unsupported provider')
 def key_name():return {'openai':'OPENAI_API_KEY','groq':'GROQ_API_KEY'}.get(provider(),'')
-def configured():return bool(key_name() and os.environ.get(key_name(),'').strip())
+def configured():return not configuration_error()
+def configuration_error():
+    if not key_name():return 'Unsupported AI provider. Set CWE_AI_PROVIDER to groq or openai.'
+    if not os.environ.get(key_name(),'').strip():return 'Missing '+key_name()+' on the server. Ask the administrator to configure it in Render.'
+    if provider()=='groq' and re.fullmatch(r'gpt-(?:4|5)(?:[.\w-]*)',model()):return 'The selected model belongs to the OpenAI API. Set CWE_AI_MODEL to openai/gpt-oss-120b for Groq.'
+    return ''
+def configuration_log():
+    # Allowlisted values only: never print arbitrary environment strings or credentials.
+    selected=provider() if provider() in ('groq','openai') else 'unsupported'
+    configured_model=model() if model() in ('openai/gpt-oss-120b','openai/gpt-oss-20b','gpt-5-mini') else 'custom'
+    logging.warning('AI startup provider=%s model=%s key_present=%s configuration=%s',selected,configured_model,bool(key_name() and os.environ.get(key_name(),'').strip()),'ready' if configured() else 'invalid')
 def model():
     default='openai/gpt-oss-120b' if provider()=='groq' else 'gpt-5-mini'
     return os.environ.get('CWE_AI_MODEL','').strip() or default
@@ -39,7 +49,7 @@ def reserve(uid,developer=False):
         if not developer:q.append(now);all_calls.append(now)
 
 def ask(uid, payload, *, developer=False):
-    if not configured():raise AIError('AI is not configured. Use the offline mentor or configure the server.',503)
+    if not configured():raise AIError(configuration_error(),503)
     if not isinstance(payload,dict) or payload.get('consent') is not True:raise AIError('Explicit consent is required.')
     if not consent_matches(payload.get('consentProvider')):raise AIError('AI provider changed. Refresh and consent to the current provider before sending work.',409)
     mode=payload.get('mode');role=payload.get('role');question=payload.get('question');context=payload.get('context')
@@ -91,6 +101,7 @@ def ask(uid, payload, *, developer=False):
             # No redirects: do not forward credentials to another host.
             class NoRedirect(urllib.request.HTTPRedirectHandler):
                 def redirect_request(self,*a,**k):return None
+            logging.warning('AI request started provider=%s mode=%s',active,mode)
             with urllib.request.build_opener(NoRedirect()).open(req,timeout=45) as response:
                 raw=response.read(1024*1024+1)
                 if len(raw)>1024*1024:raise AIError('AI response too large.',502)
@@ -112,7 +123,8 @@ def ask(uid, payload, *, developer=False):
                 if category in quota_codes:raise AIError(provider_name()+' quota is exhausted. Check provider billing or credits. Offline guidance is available.',429) from None
                 raise AIError(provider_name()+' rate or usage limit reached.'+(' Retry after '+retry+' seconds.' if retry else ' Try later.')+' Offline guidance is available.',429) from None
             if exc.code in (401,403):raise AIError('The AI provider rejected the configured credentials or permissions. Contact the administrator.',502) from None
-            if exc.code==404:raise AIError('The configured AI model is unavailable. Contact the administrator.',502) from None
+            if exc.code==404 or category in ('model_not_found','model_decommissioned'):raise AIError('The configured '+provider_name()+' model is unavailable. Contact the administrator.',502) from None
+            if exc.code in (400,422):raise AIError(provider_name()+' rejected the request or its response format. Check administrator diagnostics.',502) from None
             raise AIError('AI provider temporarily unavailable. Use free local coaching.',502) from None
         except (OSError,ValueError,RecursionError):raise AIError('Could not reach AI provider or read its response.',502) from None
         if not isinstance(result,dict):raise AIError('Unexpected AI response.',502)
@@ -132,7 +144,7 @@ def ask(uid, payload, *, developer=False):
                     if isinstance(val,str):parts.append(val)
         answer='\n'.join(parts).strip()
         if not answer:raise AIError('The provider returned no visible answer. Try a shorter question.',502)
-        logging.info('AI provider=%s mode=%s response_received status=%s',active,mode,'completed' if result.get('status')=='completed' else 'incomplete')
+        logging.warning('AI provider=%s mode=%s response_received status=%s',active,mode,'completed' if result.get('status')=='completed' else 'incomplete')
         if mode=='code_review':
             if result.get('status')!='completed':raise AIError('Live review was incomplete. Retry or use offline evidence checks.',502)
             try:return {'report':json.loads(answer),'model':selected_model,'provider':active,'incomplete':False}

@@ -57,6 +57,7 @@ def production_app():
     origin=os.environ.get('CWE_PUBLIC_ORIGIN') or os.environ.get('RENDER_EXTERNAL_URL','')
     app=make_app(origin)
     portal.init()
+    portal.ai_service.configuration_log()
     username=os.environ.get('CWE_ADMIN_USERNAME','').strip().lower();password=os.environ.get('CWE_ADMIN_PASSWORD','')
     if username or password:
         if not username or len(password)<16:raise RuntimeError('Set both admin variables and a password of at least 16 characters.')

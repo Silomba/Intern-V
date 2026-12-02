@@ -148,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_reply(200,{'snapshot':json.loads(r['data']) if r else None,'updated':r['updated'] if r else None})
         if path=='/api/ai/status':
             if not u or u['role']!='student':return self.json_reply(403,{'error':'Student login required.'})
-            return self.json_reply(200,{'enabled':ai_service.configured(),'model':ai_service.model(),'provider':ai_service.provider(),'providerName':ai_service.provider_name(),'csrf':u['csrf'],'developerMode':ai_test_user(u)})
+            return self.json_reply(200,{'enabled':ai_service.configured(),'model':ai_service.model(),'provider':ai_service.provider(),'providerName':ai_service.provider_name(),'configurationError':ai_service.configuration_error(),'csrf':u['csrf'],'developerMode':ai_test_user(u)})
         if path=='/account.js':
             if not u or u['role']!='student':return self.reply(403,'window.CWE_ACCOUNT=null;','application/javascript')
             return self.reply(200,'window.CWE_ACCOUNT='+json.dumps({'id':u['id'],'name':u['name'],'cloud':CLOUD},ensure_ascii=True)+';','application/javascript')
@@ -270,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
             switch='disable' if enabled else 'enable'
             intro+='<article class="card" style="margin-bottom:16px"><h2>AI Developer Mode</h2><p><strong>'+('Enabled' if enabled else 'Disabled')+'</strong> · Designated student accounts only.</p><p>Authorized test accounts bypass daily, hourly and per-minute app AI request quotas. Provider billing and concurrency safeguards still apply. Ordinary students retain normal limits.</p>'+form('/ai-test-mode','<input type="hidden" name="action" value="'+switch+'">',u,'Disable developer mode' if enabled else 'Enable developer mode')+'<p><strong>Authorized test accounts:</strong> '+allowlist+'</p>'+form('/ai-test-mode',field('target','Student test account username',maxlength=32)+'<label for="ai_test_action">Action</label><select class="field" name="action" id="ai_test_action"><option value="grant">Grant developer access</option><option value="revoke">Revoke developer access</option></select>',u,'Update test access')+'<p class="muted">Disable Developer Mode before public release. A server environment value of CWE_AI_TEST_MODE=false overrides this setting.</p></article>'
             if CLOUD:intro+='<article class="card" style="margin-bottom:16px"><h2>Email services</h2><p>'+('Resend credentials configured. Delivery needs verification.' if registration.mail_ready() else 'Set RESEND_API_KEY and CWE_EMAIL_FROM on Render.')+'</p><a class="btn" href="/account-security">Recovery email &amp; test delivery</a></article>'
-            intro+='<article class="card" style="margin-bottom:16px"><h2>AI provider diagnostics</h2><p>Provider: '+E(ai_service.provider_name())+' · Model: '+E(ai_service.model())+'</p><p>'+('API key configured. Live response not yet verified by this page.' if ai_service.configured() else 'Provider key missing or provider unsupported.')+'</p><p>Send a small synthetic engineering question only. No student data or secrets are included. Provider quotas and charges may apply.</p>'+form('/ai-provider-test','',u,'Test AI connection')+'</article>'
+            intro+='<article class="card" style="margin-bottom:16px"><h2>AI provider diagnostics</h2><p>Provider: '+E(ai_service.provider_name())+' · Model: '+E(ai_service.model())+'</p><p>'+('API key configured. Live response not yet verified by this page.' if ai_service.configured() else E(ai_service.configuration_error()))+'</p><p>Send a small synthetic engineering question only. No student data or secrets are included. Provider quotas and charges may apply.</p>'+form('/ai-provider-test','',u,'Test AI connection')+'</article>'
             intro+='<article class="card"><h2>Account management</h2><p>Latest 100 accounts. Suspend or restore any student or mentor by username; administrator accounts cannot be changed here.</p>'+form('/account-state',field('target','Username',maxlength=32)+'<label for="account_action">Action</label><select class="field" name="action" id="account_action"><option value="suspend">Suspend</option><option value="restore">Restore</option></select>',u,'Update account')+'<div style="overflow:auto"><table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th></tr></thead><tbody>'+''.join(f'<tr><td>{E(a["username"])}</td><td>{E(a["role"])}</td><td>{"Suspended" if a["suspended"] else "Active"}</td><td>{"Verified" if a["email_verified"]==1 else "Unverified" if a["email_verified"]==0 else "Legacy"}</td><td>{a["submissions"]}</td><td>{"Saved" if a["has_backup"] else "None"}</td></tr>' for a in accounts)+'</tbody></table></div></article>'
         else:intro='<article class="card" style="margin-bottom:16px"><h2>Mentor review queue</h2><p>Download submissions, inspect source, independently reproduce tests and record specific feedback. Do not equate automated practice scores with hiring suitability.</p></article>'
         cards=[]
@@ -299,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
                         meta={'kind':evidence['kind'],'workId':evidence['workId'],'revision':str(evidence.get('snapshot',{}).get('at',''))[:40],'retryLive':bool(saved and saved['source']=='local')}
                 except (ValueError,TypeError,AttributeError,RecursionError):pass
                 items.append({'id':row['id'],'title':row['label'],'created':str(row['created']),'feedback':entries,**meta})
-        return self.json_reply(200,{'items':items,'csrf':u['csrf'],'liveEnabled':ai_service.configured(),'provider':ai_service.provider(),'providerName':ai_service.provider_name(),'developerMode':ai_test_user(u)})
+        return self.json_reply(200,{'items':items,'csrf':u['csrf'],'liveEnabled':ai_service.configured(),'provider':ai_service.provider(),'providerName':ai_service.provider_name(),'configurationError':ai_service.configuration_error(),'developerMode':ai_test_user(u)})
     def review_submit(self,eli=False):
         u=self.user()
         if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})
@@ -347,7 +347,7 @@ class Handler(BaseHTTPRequestHandler):
             if eli and body['liveConsent']:
                 developer=ai_test_user(u)
                 reason=''
-                if not ai_service.configured():reason='Live AI is not configured.'
+                if not ai_service.configured():reason=ai_service.configuration_error()
                 elif len(json.dumps(data,ensure_ascii=False).encode())>23500:reason='Evidence is too large for live review; local feedback was saved.'
                 elif not ai_daily_allowed(u,developer):reason='Daily live AI allowance reached.'
                 else:

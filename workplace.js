@@ -100,7 +100,7 @@ async function generateInterviewQuestion(){
  interviewBusy=true;interviewError='';const owner=state,index=s.index;renderInterviewOnly();
  try{
   const auth=await fetch('/api/ai/status',{cache:'no-store',credentials:'same-origin'});if(!auth.ok)throw Error('Your session or AI service is unavailable.');
-  const config=await auth.json();if(!config.enabled)throw Error('Live AI is not configured. Use offline practice or contact the administrator.');
+  const config=await auth.json();if(!config.enabled)throw Error(config.configurationError||'Live AI is not configured. Use offline practice or contact the administrator.');
   if(state!==owner||state.liveInterview!==s||s.index!==index||state.mode==='assessment')return;
   const provider=config.provider||'openai';
   if(s.consentProvider!==provider){
@@ -117,7 +117,7 @@ async function generateInterviewQuestion(){
   const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to generate a live question.');
   if(typeof data.question!=='string'||!data.question.trim()||typeof data.topic!=='string'||typeof data.difficulty!=='string')throw Error('ELI returned an invalid question.');
   if(state===owner&&state.liveInterview===s&&s.index===index){
-   s.questions[index]={question:data.question,topic:data.topic,difficulty:data.difficulty,model:data.model||'AI'};
+   s.questions[index]={question:data.question,topic:data.topic,difficulty:data.difficulty,model:data.model||'AI',provider:data.provider||provider,generatedAt:new Date().toISOString()};
    state.interviewQuestionHistory=[...new Set([...previousQuestions,data.question])].slice(-40);
    state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'interview_question',context:'interview',provider:data.provider||provider}].slice(-200);save();
   }
@@ -138,7 +138,7 @@ function liveInterviewPage(head){
  if(s.index>=INTERVIEW_LENGTH)return head+'<article class="card interview-card"><span class="tag done">Live ELI session</span><h2>Interview complete</h2><p>Answers saved: '+s.answers.filter(x=>!x.skipped).length+'/10. This is practice evidence, not a scored hiring assessment.</p><div class="actions">'+action('Start another live interview','interviewlive','','primary')+btn('Back to home','home')+'</div></article>';
  const q=s.questions[s.index];
  if(!q)return head+'<article class="card interview-card"><span class="tag">Live ELI interview · Question '+(s.index+1)+' of 10</span><h2>'+(interviewBusy?'ELI is preparing your next question':'Continue live interview')+'</h2><p role="status">'+esc(interviewError||(interviewBusy?'Generating a question using your interview context.':'Continue to generate the next question.'))+'</p><div class="actions">'+(interviewBusy?'':action('Retry live question','interviewretry','','primary')+action('Use offline question bank','interviewstart'))+'</div><p class="muted">Offline practice uses fixed questions and is not live AI. Previous responses remain saved.</p></article>';
- return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag done">Live AI · Question '+(s.index+1)+' of 10</span><span class="muted">'+esc(q.topic)+' · '+esc(q.difficulty)+'</span></div>'+progress(percent(s.index,10))+'<h2 class="interview-question">'+esc(q.question)+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(s.draft||'')+'</textarea><div class="actions">'+action(s.index===9?'Finish interview':'Next question','interviewlivenext','','primary')+action('Skip question','interviewliveskip')+'</div><p class="muted">ELI adapts the next question to your recent answers. No hints or model answers are shown.</p></article>';
+ return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag done">Live AI · Question '+(s.index+1)+' of 10</span><span class="muted">'+esc(q.topic)+' · '+esc(q.difficulty)+'</span></div><p class="muted">Source: Live AI · '+esc(q.provider||'Provider not recorded')+' · '+esc(q.model||'Model not recorded')+'</p>'+progress(percent(s.index,10))+'<h2 class="interview-question">'+esc(q.question)+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(s.draft||'')+'</textarea><div class="actions">'+action(s.index===9?'Finish interview':'Next question','interviewlivenext','','primary')+action('Skip question','interviewliveskip')+'</div><p class="muted">ELI adapts the next question to your recent answers. No hints or model answers are shown.</p></article>';
 }
 function interview(){
  const s=interviewSession(),head=page('Technical interview','Practice answering computer science and software engineering interview questions.','CAREER / INTERVIEW',btn('All AI tools','ai-tools'));

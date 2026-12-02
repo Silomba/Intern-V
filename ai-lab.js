@@ -72,7 +72,7 @@
   if(view!=='ai')return;
   updateChrome();$('#crumb').textContent='AI Mentor';
   const disabled=state.mode==='assessment',c=taskContext(),messages=currentHistory();
-  const status=disabled?'Disabled in assessment mode':busy?'ELI is preparing your hint…':lastLive==='failed'?'Live AI unavailable':lastLive==='ok'?'Live AI responded':connection===null?'Checking AI connection…':connection.enabled?'Live AI configured':'Offline guidance available';
+  const status=disabled?'Disabled in assessment mode':busy?'ELI is preparing your hint…':lastLive==='failed'?'Live AI unavailable':lastLive==='ok'?'Live AI responded':connection===null?'Checking AI connection…':connection.enabled?'Live AI configured':(connection.configurationError||'Offline guidance available');
   const head=page('AI Mentor','Choose a problem. ELI will guide your approach without doing the work for you.','ENGINEERING GUIDANCE',btn('All AI tools','ai-tools'));
   const picker='<label for="aiContext">Choose a problem</label><select id="aiContext" '+(busy?'disabled':'')+'><option value="">Select an assignment, project or incident</option>'+tasks().map(([k,l])=>'<option value="'+esc(k)+'" '+(k===selected?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
   root.innerHTML=head+'<article class="card eli-chat task-mentor"><div class="eli-chat-head"><div class="eli-avatar" aria-hidden="true">E</div><div class="eli-identity"><h2>ELI</h2><p>'+esc(status)+'</p></div></div>'+
@@ -127,7 +127,7 @@
   const c=taskContext(),q=prompts[intent]+(attempt.trim()?'\n\nMy attempt: '+attempt.trim():'');
   if(cmd==='offline'){append(q,localHint(c),'local');paint();return;}
   if(cmd!=='send')return;
-  if(!connection?.enabled){err='Live AI is unavailable. Retry the connection or request an offline hint.';paint();return;}
+  if(!connection?.enabled){err=connection?.configurationError||'Live AI is unavailable. Retry the connection or request an offline hint.';paint();return;}
   if(!consent){err='Allow sharing this selected problem before requesting live AI guidance.';paint();$('#aiConsent')?.focus();return;}
   while(new TextEncoder().encode(JSON.stringify(c)).length>24000&&c.conversation.length)c.conversation.shift();
   if(new TextEncoder().encode(JSON.stringify(c)).length>24000){err='Context is too large. Turn off code and notes sharing.';paint();return;}

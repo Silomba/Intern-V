@@ -50,5 +50,6 @@ with patch.dict(os.environ,{'CWE_AI_PROVIDER':'groq','CWE_AI_MODEL':'openai/gpt-
  with patch.object(ai_service.urllib.request,'build_opener',return_value=Limited()):
   try:ai_service.ask(999,payload,developer=True);raise AssertionError('Expected limit')
   except ai_service.AIError as e:assert e.status==429 and '12 seconds' in str(e)
- with patch.dict(os.environ,{'GROQ_API_KEY':''}):assert not ai_service.configured()
+ with patch.dict(os.environ,{'GROQ_API_KEY':''}):assert not ai_service.configured() and 'GROQ_API_KEY' in ai_service.configuration_error()
+ with patch.dict(os.environ,{'CWE_AI_MODEL':'gpt-5-mini'}):assert not ai_service.configured() and 'OpenAI API' in ai_service.configuration_error()
 print('PASS: Groq endpoint, provider consent, isolated credentials, structured reviews/interviews, rate limits and no reasoning exposure.')
