@@ -1,5 +1,5 @@
 'use strict';
-// ELI is a task-specific mentor, not a general chatbot. No reference solutions are sent.
+// AI is a task-specific mentor, not a general chatbot. No reference solutions are sent.
 (()=>{
  const previous=render;
  const prompts={
@@ -75,22 +75,22 @@
   if(view!=='ai')return;
   updateChrome();$('#crumb').textContent='AI Mentor';
   const disabled=state.mode==='assessment',c=taskContext(),messages=currentHistory();
-  const status=disabled?'Disabled in assessment mode':busy?'ELI is preparing your hint…':lastLive==='failed'?'Live AI unavailable':lastLive==='ok'?'Live AI responded':connection===null?'Checking AI connection…':connection.enabled?'Live AI configured':(connection.configurationError||'Offline guidance available');
-  const head=page('AI Mentor','Choose a problem. ELI will guide your approach without doing the work for you.','ENGINEERING GUIDANCE',btn('All AI tools','ai-tools'));
+  const status=disabled?'Disabled in assessment mode':busy?'AI is preparing your hint…':lastLive==='failed'?'Live AI unavailable':lastLive==='ok'?'Live AI responded':connection===null?'Checking AI connection…':connection.enabled?'Live AI configured':(connection.configurationError||'Offline guidance available');
+  const head=page('AI Mentor','Choose a problem. AI will guide your approach without doing the work for you.','ENGINEERING GUIDANCE',btn('All AI tools','ai-tools'));
   const picker='<label for="aiContext">Choose a problem</label><select id="aiContext" '+(busy?'disabled':'')+'><option value="">Select an assignment, project or incident</option>'+tasks().map(([k,l])=>'<option value="'+esc(k)+'" '+(k===selected?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
-  root.innerHTML=head+'<article class="card eli-chat task-mentor"><div class="eli-chat-head"><div class="eli-avatar" aria-hidden="true">E</div><div class="eli-identity"><h2>ELI</h2><p>'+esc(status)+'</p></div></div>'+
+  root.innerHTML=head+'<article class="card eli-chat task-mentor"><div class="eli-chat-head"><div class="eli-avatar" aria-hidden="true">AI</div><div class="eli-identity"><h2>AI</h2><p>'+esc(status)+'</p></div></div>'+
    (disabled?'<div class="callout">AI Mentor is not available in independent assessment mode.</div>':
    '<div class="mentor-selection">'+picker+
    (!c?'<p class="muted">Select the work you need help with. You can also open AI Mentor directly from any assignment, project or incident.</p>':'<div class="mentor-task"><strong>'+esc(label())+'</strong><details class="ux-detail"><summary>Task brief</summary><p>'+esc(c.brief)+'</p></details><button class="btn" type="button" data-ai="task" '+(busy?'disabled':'')+'>Open selected task</button></div>')+'</div>'+
    (!c?'': '<div class="mentor-hint-head"><strong>Guidance for this problem</strong><span class="muted">Hint depth '+stage()+' of 3</span></div><div class="eli-thread" id="eliThread" aria-live="polite">'+
-   (!messages.length?'<div class="eli-bubble eli-assistant"><strong>ELI</strong><p>Start with the problem requirements. Choose the kind of guidance you need, then try the suggested step yourself.</p></div>':messages.map(m=>'<div class="eli-bubble eli-you"><strong>You</strong><p>'+esc(m.question)+'</p></div><div class="eli-bubble eli-assistant"><strong>ELI <small>· '+(m.kind==='live'?'Live AI':'Offline rules (not AI)')+'</small></strong><p class="eli-answer">'+esc(m.answer)+'</p>'+(m.incomplete?'<p class="muted">Response incomplete.</p>':'')+'</div>').join(''))+
+   (!messages.length?'<div class="eli-bubble eli-assistant"><strong>AI</strong><p>Start with the problem requirements. Choose the kind of guidance you need, then try the suggested step yourself.</p></div>':messages.map(m=>'<div class="eli-bubble eli-you"><strong>You</strong><p>'+esc(m.question)+'</p></div><div class="eli-bubble eli-assistant"><strong>AI <small>· '+(m.kind==='live'?'Live AI':'Offline rules (not AI)')+'</small></strong><p class="eli-answer">'+esc(m.answer)+'</p>'+(m.incomplete?'<p class="muted">Response incomplete.</p>':'')+'</div>').join(''))+
    (busy?'<div class="eli-bubble eli-assistant" role="status">Preparing guidance…</div>':'')+'</div><div class="eli-composer"><label for="mentorIntent">What help do you need?</label><select id="mentorIntent">'+[['start','How do I start?'],['next','Give me the next hint'],['attempt','Check my approach'],['verify','How do I test my solution?']].map(([k,l])=>'<option value="'+k+'" '+(intent===k?'selected':'')+'>'+l+'</option>').join('')+'</select>'+
    '<label for="aiQuestion">What have you tried? '+(intent==='attempt'?'(required)':'(optional)')+'</label><textarea id="aiQuestion" rows="3" maxlength="1500" placeholder="Explain your current approach, what failed, or where you are stuck…">'+esc(attempt)+'</textarea>'+
    '<details class="eli-context" '+(settingsOpen?'open':'')+'><summary>Privacy & context</summary><label class="option"><input id="aiInclude" type="checkbox" '+(include?'checked':'')+'> Include the selected task’s current code and notes</label><p class="muted">The problem brief, aggregate practice progress, recorded test outcomes and up to three recent live exchanges for this task are sent only with your consent. Guidance is saved in your browser and optional account backups. Exact live responses may be privately cached on the server for up to one hour to avoid duplicate requests.</p></details>'+
-   (window.CWE_ACCOUNT?'<label class="option eli-consent"><input id="aiConsent" type="checkbox" '+(consent?'checked':'')+'> Allow ELI to send this problem and my attempt to '+esc(connection?.providerName||'OpenAI')+' for this session.</label>':'')+
+   (window.CWE_ACCOUNT?'<label class="option eli-consent"><input id="aiConsent" type="checkbox" '+(consent?'checked':'')+'> Allow AI to send this problem and my attempt to '+esc(connection?.providerName||'OpenAI')+' for this session.</label>':'')+
    '<p class="muted">Start with free offline guidance. Use live AI if you need help with your own attempt.</p><div class="eli-send-row"><button type="button" class="btn primary" data-ai="offline" '+(busy?'disabled':'')+'>Free offline hint</button><button type="button" class="btn" data-ai="send" '+(busy?'disabled':'')+'>'+(busy?'Getting hint…':'Get AI guidance')+'</button></div>'+
    (err?'<p class="eli-error" role="alert">'+esc(err)+'</p>':'')+
-   '<div class="mentor-footer"><button class="eli-reconnect" type="button" data-ai="clear" '+(busy?'disabled':'')+'>Clear this task’s guidance</button>'+(window.CWE_ACCOUNT?'<button class="eli-reconnect" type="button" data-ai="retry" '+(busy?'disabled':'')+'>Check AI connection</button>':'')+'</div><p class="muted eli-disclosure">Never include secrets or real personal data. ELI does not run your code, assign grades or give complete solutions.</p></div>'))+'</article>';
+   '<div class="mentor-footer"><button class="eli-reconnect" type="button" data-ai="clear" '+(busy?'disabled':'')+'>Clear this task’s guidance</button>'+(window.CWE_ACCOUNT?'<button class="eli-reconnect" type="button" data-ai="retry" '+(busy?'disabled':'')+'>Check AI connection</button>':'')+'</div><p class="muted eli-disclosure">Never include secrets or real personal data. AI does not run your code, assign grades or give complete solutions.</p></div>'))+'</article>';
   if(busy)root.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=true);
   const thread=$('#eliThread');if(thread)thread.scrollTop=thread.scrollHeight;
  }
@@ -100,7 +100,7 @@
   if(next==='ai'){view=next;paint();if(connection===null)check();return;}
   previous(next);
   const key=view==='workspace'?'ticket:'+state.current:view==='repo'?'repo:'+state.repo:view==='incident'?'incident':'';
-  if(valid(key))root.insertAdjacentHTML('afterbegin','<div class="ai-shortcut"><div><strong>AI Mentor · ELI</strong><span>'+(state.mode==='assessment'?'Unavailable in assessment mode':'Get a hint for this problem')+'</span></div><button class="btn" data-ai-open="mentor" data-ai-context="'+esc(key)+'">Get a hint</button></div>');
+  if(valid(key))root.insertAdjacentHTML('afterbegin','<div class="ai-shortcut"><div><strong>AI Mentor</strong><span>'+(state.mode==='assessment'?'Unavailable in assessment mode':'Get a hint for this problem')+'</span></div><button class="btn" data-ai-open="mentor" data-ai-context="'+esc(key)+'">Get a hint</button></div>');
  };
  root.addEventListener('toggle',e=>{if(e.target.matches?.('.eli-context'))settingsOpen=e.target.open;},true);
  root.addEventListener('input',e=>{if(view==='ai'&&e.target.id==='aiQuestion'&&!busy)attempt=e.target.value;});
@@ -138,7 +138,7 @@
   try{
    const res=await fetch('/api/ai/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CWE-CSRF':connection.csrf},body:JSON.stringify({mode:'task_mentor',role:'DK',trainingMode:state.mode,question:q,context:c,consent:true,consentProvider:connection.provider||'openai'})});
    const data=await res.json();if(!res.ok)throw Error(data.error||'AI request failed.');
-   if(typeof data.answer!=='string'||!data.answer.trim())throw Error('ELI returned an empty response.');
+   if(typeof data.answer!=='string'||!data.answer.trim())throw Error('AI returned an empty response.');
    if(owner===state&&version===generation&&key===selected){append(q,data.answer,'live',!!data.incomplete);lastLive='ok';if(data.cached)toast('Reused your saved AI response · no new provider request.');}
   }catch(ex){if(owner===state&&key===selected){lastLive='failed';err=String(ex.message||'Live AI unavailable.')+' Your attempt is still here. Retry or use an offline hint.';}}
   finally{busy=false;paint();}

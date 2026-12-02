@@ -508,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
                 entries=[{'text':x['feedback'],'mentor':x['mentor'],'created':str(x['created']),'source':'human'} for x in feedback]
                 if saved:
                     report=eli_mentor.unpack(saved['feedback'])
-                    entries.insert(0,{'text':report['summary'] if report else saved['feedback'],'report':report,'mentor':'ELI','created':str(row['created']),'source':saved['source']})
+                    entries.insert(0,{'text':report['summary'] if report else saved['feedback'],'report':report,'mentor':'AI','created':str(row['created']),'source':saved['source']})
                 meta={}
                 try:
                     evidence=json.loads(row['data'])

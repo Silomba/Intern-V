@@ -1,4 +1,4 @@
-"""ELI code-review report validation and offline evidence checks."""
+"""AI code-review report validation and offline evidence checks."""
 import json
 SCHEMA="""CREATE TABLE IF NOT EXISTS eli_reviews(
 evidence_id INTEGER PRIMARY KEY REFERENCES evidence(id),
@@ -8,7 +8,7 @@ created BIGINT NOT NULL DEFAULT 0);"""
 
 def local_review(data):
     snap=data['snapshot']
-    lines=['ELI — local rule-based engineering feedback (not a live AI review).',
+    lines=['AI — local rule-based engineering feedback (not a live AI review).',
            'Evidence: '+data['title']+'. Completion and results are reported by the practice workspace, not independently verified.']
     tests=snap.get('tests')
     if isinstance(tests,list):

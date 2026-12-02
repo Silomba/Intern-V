@@ -27,11 +27,11 @@
  }
  function aiTools(){
   const tools=[
-   ['AI Mentor','Choose an assignment, project or incident and get progressive hints from ELI without receiving a complete solution.','ai','Open mentor'],
-   ['Technical Interview','Practise computer science and software engineering interviews. Live ELI generates questions and follow-ups; a question bank is available offline.','interview','Start interview'],
+   ['AI Mentor','Choose an assignment, project or incident and get progressive hints from AI without receiving a complete solution.','ai','Open mentor'],
+   ['Technical Interview','Practise computer science and software engineering interviews. Live AI generates questions and follow-ups; a question bank is available offline.','interview','Start interview'],
    ['AI Code Review','Request feedback on a submitted revision, investigate evidence-linked findings and improve your implementation.','reviews','Open code review']
   ];
-  return page('AI Tools','Your engineering AI features in one place. Choose the tool that matches your current task.','ELI / ENGINEERING ASSISTANCE')+
+  return page('AI Tools','Your engineering AI features in one place. Choose the tool that matches your current task.','AI / ENGINEERING ASSISTANCE')+
    '<div class="ai-hub-grid">'+tools.map(([title,desc,target,label])=>'<article class="card ai-hub-card"><h2>'+title+'</h2><details class="ux-detail"><summary>About this tool</summary><p>'+desc+'</p></details>'+
     (target==='reviews'&&!window.CWE_ACCOUNT?'<p class="muted">Sign in to your Intern-V account to save and request reviews.</p>':nav(label,target,'primary'))+'</article>').join('')+'</div>'+
    '<div class="note ai-hub-note"><p id="aiProviderStatus">'+(aiTestStatus?.enabled?esc((aiTestStatus.providerName||'OpenAI')+' · '+(aiTestStatus.model||'Configured model')):'Checking live provider…')+'</p><strong id="aiDeveloperStatus">'+(aiTestStatus?.developerMode?'Developer Mode active for your account · App AI request quotas bypassed. Provider limits still apply.':'Standard AI request limits apply.')+'</strong><details class="ux-detail"><summary>Availability & limitations</summary><p>Live AI requires a configured provider and available quota. Offline guidance and question banks are labelled separately. AI assistance is restricted in independent assessment mode.</p></details></div>';
