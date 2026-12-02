@@ -717,10 +717,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect('/workplace' if row['role']=='student' else '/portal',cookie=f'cwe_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
             if not u or not hmac.compare_digest(f.get('csrf',''),u['csrf']):return self.error_page('Invalid or expired session.',403)
             if CLOUD and path=='/account-data':
-                if not reserve_limit('account-close:'+str(u['id']),900,5):return self.error_page('Too many attempts. Try later.',429,u)
                 mode=f.get('mode','');target_name=f.get('target','')
                 admin=u['role']=='admin'
-                if f.get('confirmation')!='CONFIRM' or f.get('ack')!='yes' or mode not in ('deactivate','reset','delete') or (admin and mode=='reset') or (not admin and target_name!=u['username']):return self.error_page('Confirm your exact account action and acknowledgement.',400,u)
+                if mode not in ('deactivate','reset','delete') or (admin and mode=='reset'):return self.error_page('Choose an available account action.',400,u)
+                if not admin and target_name!=u['username']:return self.error_page('This account action is not authorized.',400,u)
+                # An explicit acknowledgement plus password/recent Google sign-in is required.
+                # Accept old forms as well, without requiring a second typed confirmation on mobile.
+                if f.get('ack')!='yes' or ('confirmation' in f and f['confirmation'].strip().upper()!='CONFIRM'):return self.error_page('Tick the confirmation checkbox and submit the selected action again.',400,u)
+                if not reserve_limit('account-close:'+str(u['id']),900,5):return self.error_page('Too many attempts. Try again in 15 minutes.',429,u)
                 with connect() as c:
                     actor=c.execute('SELECT id,username,role,password FROM users WHERE id=?'+(' FOR UPDATE' if DATABASE_URL else ''),(u['id'],)).fetchone()
                     if not actor:return self.error_page('Sign in again.',403)

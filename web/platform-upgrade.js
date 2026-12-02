@@ -7,6 +7,8 @@
  const host=doc.querySelector('.account-popover')||doc.querySelector('.topright');
  if(host){const b=button('',()=>{theme=theme==='dark'?'light':'dark';try{localStorage.setItem(key,theme)}catch{}apply()});b.dataset.ivTheme='1';host.append(b)}apply();
  for(const form of doc.querySelectorAll('form[method="post"]')){
+   // Keep account closure on the native form submission path; do not disable its submitter during navigation.
+   if(form.hasAttribute('data-account-action'))continue;
    let submitting=false;
    form.addEventListener('submit',e=>{if(submitting){e.preventDefault();return}submitting=true;const b=e.submitter;if(b){setTimeout(()=>{b.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Working…'},0)}});
    window.addEventListener('pageshow',e=>{if(e.persisted){submitting=false;for(const b of form.querySelectorAll('[aria-busy=true]')){b.disabled=false;b.removeAttribute('aria-busy');} }});

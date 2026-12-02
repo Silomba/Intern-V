@@ -34,10 +34,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request('/account-data')[0]==303
     assert request('/account-data?target=other','student')[0]==403
     assert request('/account-data?target=admin','admin')[0]==404
-    assert request('/account-data','student')[0]==200
+    status,_,page=request('/account-data','student')
+    assert status==200 and b'data-account-action' in page and b'id="closureAck"' in page and b'name="confirmation"' not in page
     ex=json.loads(request('/account-data/export','student')[2]);assert ex['account']['username']=='student' and len(ex['submissions'])==1 and 'password' not in ex['account']
     assert action('student','other','delete','Student1')[0]==400
     assert action('student','student','delete','Student1',confirmation='wrong')[0]==400
+    assert action('student','student','delete','Student1',ack='')[0]==400
+    assert action('student','student','delete','Student1',mode='')[0]==400
+    with portal.connect() as c:
+        assert c.execute('SELECT 1 FROM users WHERE id=?',(s,)).fetchone()
+        assert c.execute('SELECT 1 FROM backups WHERE user_id=?',(s,)).fetchone()
     assert action('student','student','delete','WrongPassword')[0]==403
     assert action('student','student','deactivate','Student1')[0]==200
     with portal.connect() as c:
@@ -46,7 +52,9 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not c.execute('SELECT 1 FROM sessions WHERE user_id=?',(s,)).fetchone()
         c.execute('DELETE FROM account_suspensions WHERE user_id=?',(s,))
     session('student')
-    assert action('student','student','reset','Student1')[0]==200
+    status,headers,body=request('/account-data','student',{'csrf':'student-csrf','target':'student','mode':'reset','password':'Student1','ack':'yes'})
+    assert status==200 and b'Learning progress removed' in body and b'id="closureLocal"' in body
+    assert 'Max-Age=0' in headers['Set-Cookie']
     with portal.connect() as c:
         assert c.execute('SELECT 1 FROM users WHERE id=?',(s,)).fetchone()
         assert not c.execute('SELECT 1 FROM backups WHERE user_id=?',(s,)).fetchone()
@@ -60,7 +68,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not c.execute('SELECT 1 FROM activity_days WHERE user_id=?',(s,)).fetchone()
         assert c.execute('SELECT 1 FROM users WHERE id=?',(o,)).fetchone()
     assert action('admin','admin','delete','AdminPassword123!')[0]==404
-    assert action('mentor','mentor','delete','MentorPassword123!')[0]==200
+    status,_,body=request('/account-data','mentor',{'csrf':'mentor-csrf','target':'mentor','mode':'delete','password':'MentorPassword123!','ack':'yes'})
+    assert status==200 and b'Account and associated data removed' in body
     portal.add_user('newuser','New user','Student3','student')
     with portal.connect() as c:
         assert c.execute("SELECT id FROM users WHERE username='newuser'").fetchone()['id']>m
