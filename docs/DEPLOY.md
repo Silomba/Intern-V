@@ -114,3 +114,6 @@ Non-admin users can export profile/submission/backup data, deactivate while reta
 
 ### Simplified library navigation
 My Library now opens on Documents (or Study for a saved active session). Four tabs separate Documents, Study, Practice and History. Reader and Practice count toward the timer; Documents and History count as interruptions during an active session, while manual breaks remain separate. Privacy and export/erase controls are grouped under Documents. All storage keys, limits and AI consent remain unchanged.
+
+### Balanced written exams
+No student-facing level selector or taxonomy labels. The server requests and validates six distinct questions covering all internal cognitive levels; only questions, marks, answers, rubric and evidence are returned. Insufficient material produces a friendly retry message rather than an incomplete paper. Quick quizzes remain separate.

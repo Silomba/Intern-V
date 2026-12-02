@@ -83,11 +83,8 @@ def ask(uid, payload, *, developer=False):
         if mode=='study_explain':
             question='Explain this excerpt in clear language, with key ideas, definitions and a brief recap. Distinguish any illustrative analogy from the source.'
         elif mode=='study_exam':
-            level=payload.get('context',{}).get('level','mixed')
-            if level not in ('mixed','remember','understand','apply','analyze','evaluate','create'):raise AIError('Invalid Bloom level.')
-            context['level']=level
-            question='Generate an examination practice paper at the selected Bloom taxonomy level, or a mixed paper covering all six levels if supported by the excerpt.'
-            instructions+=' Return only JSON with key questions, an array of 1–6 distinct objects with exactly level, command, question, marks, modelAnswer, rubric, evidence. level must be remember, understand, apply, analyze, evaluate or create. Commands: remember (Define, List, Identify, Recall, State); understand (Explain, Describe, Summarize, Compare); apply (Apply, Demonstrate, Calculate, Use); analyze (Analyze, Analyse, Differentiate, Examine); evaluate (Evaluate, Justify, Critique, Assess); create (Create, Design, Develop, Propose). Begin the question with that command. Use 2–10 integer marks, a nonempty model answer under 750 characters, a marking rubric array of 1–5 objects, each with exactly criterion (nonempty string under 200 characters) and marks (positive integer), totaling marks, and an exact contiguous supporting excerpt of 10–300 characters. Questions under 600 characters. For create and evaluate, give sample approaches/criteria, not a single uniquely correct answer. Use only the excerpt; make any hypothetical scenario explicitly hypothetical with sufficient premises. Do not invent missing facts. If limited source, return fewer questions and only supported levels. For a specified level return at most three questions at that level. Mixed papers contain at most one per level.'
+            question='Generate a balanced six-question written practice examination, progressing from recall to understanding, application, analysis, evaluation and creation. Use the levels internally only; never mention the taxonomy or label the cognitive categories in student-facing question text, answers or rubrics.'
+            instructions+=' Return only JSON with key questions, an array of exactly six distinct objects, one for each of the six levels in order of increasing cognitive demand with exactly level, command, question, marks, modelAnswer, rubric, evidence. level must be remember, understand, apply, analyze, evaluate or create. Commands: remember (Define, List, Identify, Recall, State); understand (Explain, Describe, Summarize, Compare); apply (Apply, Demonstrate, Calculate, Use); analyze (Analyze, Analyse, Differentiate, Examine); evaluate (Evaluate, Justify, Critique, Assess); create (Create, Design, Develop, Propose). Begin the question with that command. Use 2–10 integer marks, a nonempty model answer under 750 characters, a marking rubric array of 1–5 objects, each with exactly criterion (nonempty string under 200 characters) and marks (positive integer), totaling marks, and an exact contiguous supporting excerpt of 10–300 characters. Questions under 600 characters. For create and evaluate, give sample approaches/criteria, not a single uniquely correct answer. Use only the excerpt; make any hypothetical scenario explicitly hypothetical with sufficient premises. Do not invent missing facts. If the source is too limited for all six, return an empty questions array instead of fabricating material. For higher-order questions, use meaningful hypothetical scenarios and ask learners to reason using the supplied concepts; do not merely change the command word. Keep model answers and rubrics concise.'
         else:
             question='Create five distinct factual multiple-choice questions from this excerpt, or fewer if the text does not support five.'
             instructions+=' Return only JSON with key questions, an array of 1–5 objects each with exactly question, options (four distinct nonempty strings), correct (zero-based integer index), explanation, and evidence (an exact contiguous quotation of 10–300 characters from the excerpt supporting the correct answer). Keep questions and options under 300 characters and explanations under 500. No ambiguous options or unsupported facts.'
@@ -211,12 +208,12 @@ def ask(uid, payload, *, developer=False):
             try:
                 items=json.loads(answer)['questions']
                 words={'remember':('Define','List','Identify','Recall','State'),'understand':('Explain','Describe','Summarize','Compare'),'apply':('Apply','Demonstrate','Calculate','Use'),'analyze':('Analyze','Analyse','Differentiate','Examine'),'evaluate':('Evaluate','Justify','Critique','Assess'),'create':('Create','Design','Develop','Propose')}
-                if not isinstance(items,list) or not 1<=len(items)<=(6 if level=='mixed' else 3):raise ValueError()
+                if not isinstance(items,list) or len(items)!=6:raise ValueError()
                 seen=set();levels=set()
                 for item in items:
                     if not isinstance(item,dict) or set(item)!={'level','command','question','marks','modelAnswer','rubric','evidence'}:raise ValueError()
                     lv=item['level'];cmd=item['command'];marks=item['marks']
-                    if not isinstance(lv,str) or lv not in words or (level!='mixed' and lv!=level) or (level=='mixed' and lv in levels) or cmd not in words[lv] or type(marks) is not int or not 2<=marks<=10:raise ValueError()
+                    if not isinstance(lv,str) or lv not in words or lv in levels or cmd not in words[lv] or type(marks) is not int or not 2<=marks<=10:raise ValueError()
                     for key,limit in (('question',600),('modelAnswer',750),('evidence',300)):
                         if not isinstance(item[key],str) or not 1<=len(item[key].strip())<=limit:raise ValueError()
                     if not item['question'].strip().startswith(cmd+' ') or len(item['evidence'])<10 or item['evidence'] not in excerpt:raise ValueError()
@@ -224,8 +221,13 @@ def ask(uid, payload, *, developer=False):
                     if not isinstance(rubric,list) or not 1<=len(rubric)<=5 or any(not isinstance(x,dict) or set(x)!={'criterion','marks'} or not isinstance(x['criterion'],str) or not 1<=len(x['criterion'].strip())<=200 or type(x['marks']) is not int or not 1<=x['marks']<=10 for x in rubric) or sum(x['marks'] for x in rubric)!=marks:raise ValueError()
                     if item['question'].strip().casefold() in seen:raise ValueError()
                     seen.add(item['question'].strip().casefold());levels.add(lv)
-            except (ValueError,TypeError,KeyError):raise AIError('ELI could not produce a source-supported examination. Try another section.',502) from None
-            return {'questions':items,'model':selected_model,'provider':active,'incomplete':False}
+                    student_text=' '.join([item['question'],item['modelAnswer']]+[x['criterion'] for x in rubric])
+                    if re.search(r"\bbloom\b|\btaxonomy\b",student_text,re.I):raise ValueError()
+                if levels!=set(words):raise ValueError()
+                items.sort(key=lambda item:list(words).index(item['level']))
+            except (ValueError,TypeError,KeyError):raise AIError('A complete examination could not be generated from this section. Try a more detailed section or try again.',502) from None
+            visible=[{k:v for k,v in item.items() if k not in ('level','command')} for item in items]
+            return {'questions':visible,'model':selected_model,'provider':active,'incomplete':False}
         if mode=='study_quiz':
             if result.get('status')!='completed':raise AIError('Study quiz incomplete. Try another section.',502)
             try:

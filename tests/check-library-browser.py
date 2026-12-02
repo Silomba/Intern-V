@@ -46,6 +46,20 @@ try:
         page.locator('#studyQuiz').click()
         page.get_by_role('button',name='FIFO',exact=True).click()
         assert '1 correct' in page.locator('#studyOutput').inner_text()
+        assert page.locator('#studyBloom').count()==0
+        assert 'taxonomy' not in page.locator('#studyPracticePanel').inner_text().lower()
+        page.unroute('**/api/ai/ask')
+        def exam(route):
+            req=route.request.post_data_json
+            assert req['mode']=='study_exam' and set(req['context'])=={'excerpt'}
+            route.fulfill(json={'questions':[{'question':q,'marks':2,'modelAnswer':'A sample answer.','rubric':[{'criterion':'Relevant answer','marks':2}],'evidence':'A queue follows FIFO ordering.'} for q in ['Define a queue.','Explain FIFO.','Apply FIFO.','Analyze ordering.','Evaluate a queue.','Design a queue.']]})
+        page.route('**/api/ai/ask',exam)
+        page.locator('#studyExam').click()
+        page.get_by_role('heading',name='Examination practice · 12 marks').wait_for()
+        assert page.locator('#studyOutput textarea').count()==6
+        assert page.locator('#studyOutput').get_by_text('2 marks',exact=True).count()==6
+        assert not page.get_by_text('Suggested answer',exact=True).first.is_visible()
+        assert 'taxonomy' not in page.locator('#studyOutput').inner_text().lower()
         page.locator('#studyEnd').click()
         page.locator('[data-study-tab=history]').click()
         assert page.locator('#studyHistoryCount').inner_text()=='1'
