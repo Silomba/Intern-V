@@ -36,4 +36,5 @@ jobs:
       - run: node --check web/study-library.js && node --check web/account-lifecycle.js && node tests/check-study-clock.cjs
       - run: node tests/check.js && node tests/check-projects.cjs
       - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python tests/check-library-browser.py
       - run: python tests/check-browser-fixture.py && python tests/check-onboarding.py --fixture && python tests/check-ai-browser.py && python tests/check-team.py
