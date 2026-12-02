@@ -161,6 +161,20 @@ with tempfile.TemporaryDirectory() as tmp:
     form_data['code']=delivered['charlie@example.test']
     assert request('/verify-email','POST',form=form_data)[0]==200
     login('charlie')
+    # Disabled mode: no student mail, login allowed, direct verification endpoints blocked.
+    os.environ['CWE_STUDENT_EMAIL_VERIFICATION']='false'
+    before=dict(delivered)
+    assert register('delta','delta@example.test')[0]==200
+    assert delivered==before
+    d,dc=login('delta')
+    assert request('/workplace',cookie=d)[0]==200
+    assert request('/workplace',cookie=a)[0]==200
+    assert b'Send verification code' not in request('/profile',cookie=d)[2]
+    assert request('/verify-email','POST',form={'username':'delta','password':'TestingPassword123!','code':'wrong'})[0]==403
+    assert request('/recovery-enroll','POST',form={'csrf':dc,'email':'delta2@example.test','password':'TestingPassword123!'},cookie=d)[0]==403
+    assert request('/profile-email-start','POST',form={'csrf':dc,'email':'delta2@example.test','password':'TestingPassword123!'},cookie=d)[0]==403
+    with portal.connect() as conn:
+        assert conn.execute('SELECT email_verified FROM account_profiles WHERE email=?',('delta@example.test',)).fetchone()['email_verified']==0
     os.environ.pop('RESEND_API_KEY');os.environ.pop('CWE_EMAIL_FROM')
     # Re-create WSGI application; database survives app restarts.
     app=validator(cloud.make_app(origin));assert json.loads(request('/api/backup',cookie=a)[2])['snapshot']==snapshot
