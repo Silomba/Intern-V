@@ -41,6 +41,11 @@ with sync_playwright() as p:
     page.locator('[data-view="ai-tools"]').click();page.locator('#content [data-go="interview"]').click()
     page.locator('[data-work="interviewstart"]').click()
     assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1
+    sound=page.locator('[data-work="interviewsound"]')
+    assert sound.get_attribute('aria-pressed')=='true'
+    sound.click();assert sound.get_attribute('aria-pressed')=='false'
+    assert page.evaluate("localStorage.getItem(KEY+'::interview-sound')")=='off'
+    sound.click();assert sound.get_attribute('aria-pressed')=='true'
     assert page.locator('.interview-question').count()==1 and page.locator('.ai-shortcut').count()==0
     page.locator('[data-work="interviewnext"]').click()
     assert page.get_by_text('Offline · Question 1 of 10',exact=True).count()==1

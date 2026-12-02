@@ -73,6 +73,25 @@ function incident(){const i=state.incident,restored=i.fixed;return page('Inciden
 // Curated question bank: no AI dependency, model answers, or scoring.
 const INTERVIEW=[["cs01","Computer science · Data structures","Explain the difference between a stack and a queue. Give a practical use for each."],["cs02","Computer science · Programming","What is the difference between a variable, a constant and a data type?"],["cs03","Computer science · Algorithms","What does Big O notation describe? Compare linear search with binary search on a sorted array."],["cs04","Computer science · Databases","What is the difference between a primary key and a foreign key?"],["cs05","Computer science · Networking","Explain the difference between TCP and UDP. When would you use each?"],["cs06","Computer science · Operating systems","Explain the difference between a process and a thread."],["cs07","Computer science · Object-oriented programming","What are encapsulation and polymorphism? Give an example of each."],["cs08","Computer science · Algorithms","How would you detect duplicates in a list efficiently? Explain your approach and its complexity."],["cs09","Computer science · Databases","What is database normalization? Why might a designer deliberately denormalize data?"],["cs10","Computer science · Concurrency","What is a race condition? How can two threads safely update shared data?"],["cs11","Computer science · Operating systems","What is a deadlock? Describe one strategy to prevent it."],["cs12","Computer science · Networking","Explain what happens when a browser makes an HTTPS request to a web server."],["cs13","Computer science · Data structures","When would you choose a hash table instead of a balanced search tree? Discuss lookup and ordering."],["cs14","Computer science · Databases","Explain ACID transactions and how isolation helps prevent inconsistent concurrent updates."],["cs15","Computer science · Algorithms","How would you find the shortest path in a graph with nonnegative edge weights? What changes if edges may be negative?"],["se01","Software engineering · Requirements","What is the difference between functional and non-functional requirements? Give an example of each."],["se02","Software engineering · Testing","Explain the difference between unit, integration and system testing."],["se03","Software engineering · Version control","What is the purpose of branching and pull requests in Git?"],["se04","Software engineering · Development process","Compare waterfall and iterative development. When might each be appropriate?"],["se05","Software engineering · Design","What is the purpose of separation of concerns in software design?"],["se06","Software engineering · APIs","What is a REST API? Explain how HTTP methods and status codes communicate operations and outcomes."],["se07","Software engineering · Security","What is the difference between authentication and authorization? Explain why both are required."],["se08","Software engineering · Debugging","A previously working feature breaks after a deployment. How would you reproduce, isolate and verify the defect?"],["se09","Software engineering · Quality","What is regression testing? How would you select tests after changing a shared component?"],["se10","Software engineering · Architecture","Compare a monolithic application with a microservices architecture. What trade-offs matter?"],["se11","Software engineering · DevOps","Explain continuous integration and continuous delivery. How do automated checks reduce release risk?"],["se12","Software engineering · Security","How would you prevent SQL injection and verify that the application is protected?"],["se13","Software engineering · Design","An API must safely handle repeated payment requests. How would you design for idempotency and verify the behavior?"],["se14","Software engineering · Reliability","A service becomes slow and intermittently unavailable under load. How would you investigate and choose a safe mitigation?"],["se15","Software engineering · Architecture","Design a course registration system that prevents duplicate enrollments and overbooking. Explain data integrity, concurrency and testing."]];
 const INTERVIEW_LENGTH=10;
+
+ // Short original synthesized cues. No external audio, microphone, or network access.
+ const interviewSoundKey=KEY+'::interview-sound';let interviewSound=true,interviewAudio=null;
+ try{interviewSound=localStorage.getItem(interviewSoundKey)!=='off'}catch{}
+ function unlockInterviewAudio(){
+  if(!interviewSound)return;
+  try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;if(!interviewAudio||interviewAudio.state==='closed')interviewAudio=new Audio();if(interviewAudio.state==='suspended'||interviewAudio.state==='interrupted')interviewAudio.resume().catch(()=>{});}catch{}
+ }
+ function interviewCue(kind){
+  if(!interviewSound||!interviewAudio||interviewAudio.state!=='running'||view!=='interview'||document.hidden)return;
+  try{
+   const notes=kind==='ready'?[[660,0,.10],[880,.12,.15]]:kind==='skip'?[[440,0,.10],[330,.10,.12]]:[[520,0,.09]];
+   const start=interviewAudio.currentTime+.015;
+   for(const [hz,delay,duration] of notes){const oscillator=interviewAudio.createOscillator(),gain=interviewAudio.createGain(),at=start+delay;oscillator.type='sine';oscillator.frequency.setValueAtTime(hz,at);gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.065,at+.018);gain.gain.exponentialRampToValueAtTime(.0001,at+duration);oscillator.connect(gain);gain.connect(interviewAudio.destination);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};oscillator.start(at);oscillator.stop(at+duration+.01);}
+  }catch{}
+ }
+ function interviewSoundControl(){return '<div class="interview-sound-bar"><button type="button" class="btn interview-sound-toggle" data-work="interviewsound" aria-pressed="'+interviewSound+'">Sound: '+(interviewSound?'On':'Off')+'</button><span class="muted">Short cues for questions, Next and Skip.</span></div>'}
+ function toggleInterviewSound(){interviewSound=!interviewSound;try{localStorage.setItem(interviewSoundKey,interviewSound?'on':'off')}catch{}if(interviewSound){unlockInterviewAudio();const audio=interviewAudio;if(audio){try{Promise.resolve(audio.resume()).then(()=>interviewCue('ready')).catch(()=>{})}catch{}}}else if(interviewAudio){try{interviewAudio.suspend().catch(()=>{})}catch{}}const button=document.querySelector('[data-work="interviewsound"]');if(button){button.setAttribute('aria-pressed',String(interviewSound));button.textContent='Sound: '+(interviewSound?'On':'Off');}}
+
 function interviewQuestion(id){return INTERVIEW.find(q=>q[0]===id)}
 function interviewCount(){return Object.values(state.interview||{}).filter(x=>typeof x==='string'?x.trim():x&&typeof x.answer==='string'&&x.answer.trim()).length}
 function interviewSession(){const s=state.interviewSession;return s&&Array.isArray(s.ids)&&s.ids.length===INTERVIEW_LENGTH&&new Set(s.ids).size===INTERVIEW_LENGTH&&s.ids.every(id=>interviewQuestion(id))&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.ids.length?s:null}
@@ -81,7 +100,7 @@ function startInterview(){
  const previous=interviewSession();const round=(Number.isSafeInteger(previous?.round)&&previous.round>=0?previous.round:0);
  // Each round covers five CS and five SE questions, increasing in difficulty.
  const ids=[];for(let i=0;i<5;i++){const offset=(round%3)*5+i;ids.push(INTERVIEW[offset][0],INTERVIEW[15+offset][0]);}
- state.interviewSession={ids,index:0,draft:'',round:round+1};save();render();
+ state.interviewSession={ids,index:0,draft:'',round:round+1};save();render();interviewCue('ready');
 }
 let interviewBusy=false,interviewError='';
 function liveSession(){const s=state.liveInterview;return s&&Array.isArray(s.questions)&&Array.isArray(s.answers)&&Number.isInteger(s.index)&&s.index>=0&&s.index<=INTERVIEW_LENGTH?s:null}
@@ -119,7 +138,7 @@ async function generateInterviewQuestion(){
   if(state===owner&&state.liveInterview===s&&s.index===index){
    s.questions[index]={question:data.question,topic:data.topic,difficulty:data.difficulty,model:data.model||'AI',provider:data.provider||provider,generatedAt:new Date().toISOString()};
    state.interviewQuestionHistory=[...new Set([...previousQuestions,data.question])].slice(-40);
-   state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'interview_question',context:'interview',provider:data.provider||provider}].slice(-200);save();
+   state.aiUsage=[...(state.aiUsage||[]),{at:new Date().toISOString(),mode:'interview_question',context:'interview',provider:data.provider||provider}].slice(-200);save();interviewCue('ready');
   }
  }catch(e){if(state===owner&&state.liveInterview===s)interviewError=String(e.message||'Live AI is unavailable.');}
  finally{interviewBusy=false;renderInterviewOnly();}
@@ -130,7 +149,7 @@ function liveAdvance(skip){
  if(!skip&&!answer){toast('Enter an answer or skip the question.');return}
  s.answers.push({question:q.question,answer:answer.slice(0,4000),skipped:skip,topic:q.topic});
  if(!skip){if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};state.interview['live-'+s.roundId+'-'+s.index]={question:q.question,topic:q.topic,answer:answer.slice(0,4000),source:'live',at:new Date().toISOString()};}
- s.index++;s.draft='';persistEvent(skip?'Interview question skipped':'Interview response saved','Live ELI question '+s.index);
+ interviewCue(skip?'skip':'next');s.index++;s.draft='';persistEvent(skip?'Interview question skipped':'Interview response saved','Live ELI question '+s.index);
  if(s.index<INTERVIEW_LENGTH)generateInterviewQuestion();
 }
 function liveInterviewPage(head){
@@ -141,7 +160,7 @@ function liveInterviewPage(head){
  return head+'<article class="card interview-card"><div class="sectionhead"><span class="tag done">Live AI · Question '+(s.index+1)+' of 10</span><span class="muted">'+esc(q.topic)+' · '+esc(q.difficulty)+'</span></div><p class="muted">Source: Live AI · '+esc(q.provider||'Provider not recorded')+' · '+esc(q.model||'Model not recorded')+'</p>'+progress(percent(s.index,10))+'<h2 class="interview-question">'+esc(q.question)+'</h2><label for="interviewAnswer">Your answer</label><textarea id="interviewAnswer" rows="7" maxlength="4000" placeholder="Type your response…">'+esc(s.draft||'')+'</textarea><div class="actions">'+action(s.index===9?'Finish interview':'Next question','interviewlivenext','','primary')+action('Skip question','interviewliveskip')+'</div><p class="muted">ELI adapts the next question to your recent answers. No hints or model answers are shown.</p></article>';
 }
 function interview(){
- const s=interviewSession(),head=page('Technical interview','Practice answering computer science and software engineering interview questions.','CAREER / INTERVIEW',btn('All AI tools','ai-tools'));
+ const s=interviewSession(),head=page('Technical interview','Practice answering computer science and software engineering interview questions.','CAREER / INTERVIEW',btn('All AI tools','ai-tools'))+interviewSoundControl();
  if(state.interviewActive==='live'&&liveSession())return liveInterviewPage(head);
  if(!s)return head+'<article class="card interview-card"><h2>Ready for your interview?</h2><p>10 questions, one at a time. ELI generates new technical questions and adapts to your answers when live AI is available.</p><div class="actions">'+action('Start live interview','interviewlive','','primary')+action('Offline question bank','interviewstart')+'</div><p class="muted">Live mode uses up to ten AI requests. Offline mode uses the curated question bank.</p></article>';
  if(s.index===s.ids.length)return head+'<article class="card interview-card"><h2>Interview complete</h2><p>You reached the end of this 10-question practice session. Answers are saved as practice evidence; no interview grade is assigned.</p><div class="actions">'+action('Start live interview','interviewlive','','primary')+action('Another offline interview','interviewstart')+btn('Back to home','home')+'</div></article>';
@@ -180,11 +199,12 @@ case 'inspect':if(!i.closed&&Object.hasOwn(INCIDENT_EVIDENCE,val)&&!i.inspected.
 case 'mitigate':if(i.closed)break;i.verified=false;if(val==='rollback'){if(i.inspected.length<3){toast('Inspect logs, metrics and release changes first.');return}i.fixed=true;i.actions.push('Rollback to release 1.7; leaked handles released. Recovery begins.')}else if(val==='restart'){i.fixed=false;i.actions.push('Restart temporarily clears connections, but the leak returns.')}else{i.fixed=false;i.actions.push('CPU increased; database pool is still exhausted.')}persistEvent('Incident action',val);break;
 case 'verify':if(i.closed)break;i.verified=i.fixed;i.actions.push(i.fixed?'Recovery checks passed: connections and latency normal.':'Recovery checks failed: pool saturation persists.');persistEvent('Incident verification',i.fixed?'Passed':'Failed');break;
 case 'closeincident':if(i.closed)break;if(i.inspected.length!==3||!i.fixed||!i.verified||i.report.trim().length<60){toast('Inspect all evidence, mitigate, verify recovery and write a report (60+ characters).');return}i.closed=true;persistEvent('Incident closed','INC-0042');break;
-case 'interviewlive':liveStart();break;
-case 'interviewretry':generateInterviewQuestion();break;
-case 'interviewlivenext':case 'interviewliveskip':liveAdvance(cmd==='interviewliveskip');break;
-case 'interviewstart':if(!interviewBusy){if(state.interviewActive!=='live'||confirm('Switch to the offline question bank? Your saved live answers will be kept.'))startInterview();}break;
-case 'interviewnext':case 'interviewskip':{const s=interviewSession();if(!s||s.index>=s.ids.length)break;const q=interviewQuestion(s.ids[s.index]);if(cmd==='interviewnext'){const answer=$('#interviewAnswer').value.trim();if(!answer){toast('Enter an answer or skip the question.');return}if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};state.interview[q[0]]={question:q[2],topic:q[1],answer:answer.slice(0,4000),at:new Date().toISOString()};}s.index++;s.draft='';persistEvent(cmd==='interviewnext'?'Interview response saved':'Interview question skipped',q[0]);break}
+case 'interviewsound':toggleInterviewSound();break;
+case 'interviewlive':unlockInterviewAudio();liveStart();break;
+case 'interviewretry':unlockInterviewAudio();generateInterviewQuestion();break;
+case 'interviewlivenext':case 'interviewliveskip':unlockInterviewAudio();liveAdvance(cmd==='interviewliveskip');break;
+case 'interviewstart':unlockInterviewAudio();if(!interviewBusy){if(state.interviewActive!=='live'||confirm('Switch to the offline question bank? Your saved live answers will be kept.'))startInterview();}break;
+case 'interviewnext':case 'interviewskip':{unlockInterviewAudio();const s=interviewSession();if(!s||s.index>=s.ids.length)break;const q=interviewQuestion(s.ids[s.index]);if(cmd==='interviewnext'){const answer=$('#interviewAnswer').value.trim();if(!answer){toast('Enter an answer or skip the question.');return}if(!state.interview||typeof state.interview!=='object'||Array.isArray(state.interview))state.interview={};state.interview[q[0]]={question:q[2],topic:q[1],answer:answer.slice(0,4000),at:new Date().toISOString()};}interviewCue(cmd==='interviewskip'?'skip':'next');s.index++;s.draft='';persistEvent(cmd==='interviewnext'?'Interview response saved':'Interview question skipped',q[0]);break}
 }});
 render('home');
 if(window.CWE_ACCOUNT){const el=document.createElement('a');el.href='/portal';el.className='btn';el.textContent='Account portal';document.querySelector('.topright').prepend(el)}
