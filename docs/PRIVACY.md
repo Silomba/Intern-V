@@ -12,7 +12,7 @@
 | Optional cloud backup | Private account snapshot; remains until deletion process |
 | Library text and study history | Account-keyed browser storage; shared device risk; export and erase controls |
 | PDF/DOCX raw files | Transient authenticated extraction; no deliberate application persistence |
-| Study excerpt | Sent to configured AI only after consent; new library AI output not persisted in server cache |
+| Study excerpt or full readable document for assessments | Sent to configured AI only after consent; new library AI output not persisted in server cache |
 | Other AI outputs | Per-account cache, one-hour reuse window; physical deletion on cache writes/startup |
 | Provider logs/backups | Subject to separate hosting/provider retention settings and policies |
 

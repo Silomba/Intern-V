@@ -6,7 +6,7 @@ from backend import ai_service
 source='A queue follows first-in first-out ordering. A stack follows last-in first-out ordering.'
 pairs=[('remember','Define','Define a queue.'),('understand','Explain','Explain how a queue removes items.'),('apply','Apply','Apply queue ordering to items A then B.'),('analyze','Analyze','Analyze how a stack differs from a queue.'),('evaluate','Evaluate','Evaluate which structure is suitable for arrival-order processing.'),('create','Design','Design a hypothetical arrival-order task list.')]
 questions=[{'level':lv,'command':cmd,'question':question,'marks':4,'modelAnswer':'Use FIFO for arrival order and LIFO for reverse order.','rubric':[{'criterion':'Correct ordering','marks':4}],'evidence':source} for lv,cmd,question in pairs]
-payload={'mode':'study_exam','role':'DK','question':'Generate a practice exam','context':{'excerpt':source},'consent':True,'consentProvider':'groq','trainingMode':'learning'}
+payload={'mode':'study_exam','role':'DK','question':'Generate a practice exam','context':{'document':source},'consent':True,'consentProvider':'groq','trainingMode':'learning'}
 class Provider:
     def __init__(self,items):self.items=items
     def open(self,req,timeout):
@@ -25,4 +25,6 @@ with patch.dict(os.environ,{'CWE_AI_PROVIDER':'groq','GROQ_API_KEY':'mock','CWE_
         with patch.object(ai_service.urllib.request,'build_opener',return_value=Provider(bad)):
             try:ai_service.ask(1,payload,developer=True);raise AssertionError('Invalid exam accepted')
             except ai_service.AIError as e:assert e.status==502
+assert ai_service.grounded_quote('individuals\nor\ngroups working together','individuals or groups working together')
+assert not ai_service.grounded_quote('individuals or groups working together','individuals working together')
 print('PASS: all six levels required, ordered questions, private level metadata, marks, rubric and evidence checks')

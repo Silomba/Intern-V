@@ -27,10 +27,17 @@ try:
         assert page.locator('#studyDocumentsPanel').is_visible() and not page.locator('#studyTimerPanel').is_visible()
         page.get_by_text('Paste notes instead').click()
         page.locator('#studyTitle').fill('Sample notes')
-        page.locator('#studyPaste').fill('A queue follows FIFO ordering. A stack follows LIFO ordering.')
+        source='A queue follows FIFO ordering. A stack follows LIFO ordering. '+('Additional study notes about testing. '*120)+'END OF DOCUMENT: check the final topic.'
+        page.locator('#studyPaste').fill(source)
         page.locator('#studyAdd').click()
         page.get_by_role('button',name='Sample notes').click()
         assert page.locator('#studyReadingPanel').is_visible() and page.locator('#studyTimerPanel').is_visible()
+        assert 'END OF DOCUMENT' in page.locator('#studyReader').inner_text()
+        page.locator('#studyFontPlus').click()
+        assert page.locator('#studyReader').evaluate('(el)=>getComputedStyle(el).fontSize')=='20px'
+        page.locator('#studyWhole').click()
+        assert 'END OF DOCUMENT' not in page.locator('#studyReader').inner_text()
+        page.locator('#studyWhole').click()
         page.locator('#studyStart').click()
         page.locator('[data-study-tab=documents]').click()
         assert page.locator('#studyTimerPanel').is_visible()
@@ -51,7 +58,7 @@ try:
         page.unroute('**/api/ai/ask')
         def exam(route):
             req=route.request.post_data_json
-            assert req['mode']=='study_exam' and set(req['context'])=={'excerpt'}
+            assert req['mode']=='study_exam' and req['context']=={'document':source}
             route.fulfill(json={'questions':[{'question':q,'marks':2,'modelAnswer':'A sample answer.','rubric':[{'criterion':'Relevant answer','marks':2}],'evidence':'A queue follows FIFO ordering.'} for q in ['Define a queue.','Explain FIFO.','Apply FIFO.','Analyze ordering.','Evaluate a queue.','Design a queue.']]})
         page.route('**/api/ai/ask',exam)
         page.locator('#studyExam').click()

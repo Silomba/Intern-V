@@ -623,9 +623,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_content_type()!='application/json':return self.json_reply(415,{'error':'JSON required.'})
         try:n=int(self.headers.get('Content-Length','0'))
         except ValueError:n=0
-        if not 0<n<=48000:return self.json_reply(413,{'error':'Request too large or empty.'})
+        if not 0<n<=800000:return self.json_reply(413,{'error':'Request too large or empty.'})
         try:
             data=json.loads(self.rfile.read(n))
+            if n>48000 and (not isinstance(data,dict) or data.get('mode') not in ('study_quiz','study_exam')):return self.json_reply(413,{'error':'Request too large.'})
             if isinstance(data,dict) and data.get('consent') is True and not ai_service.consent_matches(data.get('consentProvider')):return self.json_reply(409,{'error':'AI provider changed. Refresh and consent to the current provider.'})
             developer=ai_test_user(u)
             return self.json_reply(200,call_ai(u,data,developer))

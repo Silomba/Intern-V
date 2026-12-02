@@ -120,3 +120,6 @@ No student-facing level selector or taxonomy labels. The server requests and val
 
 ### Compact workspace UX
 Home shows a single next assignment, two progress metrics, six direct-access tiles and optional tools/settings accordions. Page introductions, optional scenarios, mentor hints, learning instructions, project previews and workflow guidance use expandable native details. Required briefs, acceptance criteria, consent, safety warnings and active controls remain visible. No data, scoring or AI behavior changes.
+
+### Readable study documents and full-document assessments
+The default reader displays all saved text with adjustable 16–26px font, optional section view, and conservative PDF word-per-line reflow. No original PDF is stored or reconstructed. Assessments send the entire saved text (up to 120,000 characters) with explicit consent, not only the current section; explanations still use sections. Newly detected truncated imports or unreadable PDF pages disable full-document assessments. Older saved imports may not have completeness metadata; reimport if uncertain. Provider rate, context and token limits may reject long documents; the app does not silently sample. Evidence validation accepts whitespace-only differences, never fabricated quotations. No new server-side document or AI response persistence.
