@@ -75,12 +75,12 @@ with tempfile.TemporaryDirectory() as tmp:
     assert request('/api/reviews','POST',body=payload,cookie=a,csrf=ac)[0]==409
     assert len(json.loads(request('/api/reviews',cookie=a)[2])['items'])==1
     assert json.loads(request('/api/reviews',cookie=b)[2])['items']==[]
-    eli_payload={**payload,'title':'ELI review test','snapshot':{**payload['snapshot'],'complete':False},'trainingMode':'workplace','liveConsent':False,'criteria':['Check boundary inputs']}
+    eli_payload={**payload,'title':'AI review test','snapshot':{**payload['snapshot'],'complete':False},'trainingMode':'workplace','liveConsent':False,'criteria':['Check boundary inputs']}
     assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf='wrong')[0]==403
     assert request('/api/mentor/review','POST',body={**eli_payload,'trainingMode':'assessment'},cookie=a,csrf=ac)[0]==403
     assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf=ac)[0]==201
     items=json.loads(request('/api/reviews',cookie=a)[2])['items']
-    assert items[0]['feedback'][0]['mentor']=='ELI' and items[0]['feedback'][0]['source']=='local'
+    assert items[0]['feedback'][0]['mentor']=='AI' and items[0]['feedback'][0]['source']=='local'
     assert 'not a live AI review' in items[0]['feedback'][0]['text']
     assert request('/api/mentor/review','POST',body=eli_payload,cookie=a,csrf=ac)[0]==409
     # Mock live provider. No external request or billing.
