@@ -11,11 +11,11 @@ with sync_playwright() as p:
     if exe:opts['executable_path']=exe
     b=p.chromium.launch(**opts);page=b.new_page(viewport={'width':1440,'height':900});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_content((root/'index.html').read_text().replace('<meta http-equiv="Content-Security-Policy"','<meta data-disabled="Content-Security-Policy"').replace('defer src=','data-unused='));page.evaluate("Object.defineProperty(window,'localStorage',{value:{_data:{},getItem(k){return this._data[k]||null},setItem(k,v){this._data[k]=v}}});window.scrollTo=()=>{}")
-    page.add_style_tag(content=(root/'styles.css').read_text()+'\n'+(root/'easy-workplace.css').read_text())
-    for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js']:page.add_script_tag(content=(root/js).read_text())
+    page.add_style_tag(content='\n'.join((root/css).read_text() for css in ['styles.css','easy-workplace.css','platform-upgrade.css']))
+    for js in ['account.js','missions.js','projects.js','app.js','workplace.js','team-engine.js','ai-lab.js','onboarding.js','cloud-backup.js','easy-workplace.js','platform-upgrade.js']:page.add_script_tag(content=(root/js).read_text())
     page.locator('#moreNav summary').click()
     assert 'Welcome,' in page.locator('h1').inner_text()
-    assert page.locator('.home-next .eyebrow').inner_text()=='START LEARNING'
+    assert page.locator('.home-next .eyebrow').inner_text()=='First assignment'
     assert page.locator('.home-next [data-open]').inner_text()=='Start new assignment'
     # Rendering Home and allocating an untouched record must not count as starting.
     page.evaluate('record(recommend());render("home")')
@@ -25,23 +25,48 @@ with sync_playwright() as p:
     assert page.evaluate('view==="workspace"&&status(mission(state.current))==="In progress"')
     page.locator('[data-view="home"]').click()
     assert page.locator('.home-next [data-open]').inner_text()=='Continue assignment'
+    assert page.locator('.home-next .eyebrow').inner_text()=='Assignment in progress'
     page.evaluate('record(recommend()).status="Needs revision";render("home")')
     assert page.locator('.home-next [data-open]').inner_text()=='Revise assignment'
+    assert page.locator('.home-next .eyebrow').inner_text()=='Needs revision'
     page.evaluate('record(recommend()).status="Complete";render("home")')
     assert page.locator('.home-next [data-open]').inner_text()=='Start new assignment'
+    assert page.locator('.home-progress progress').get_attribute('value')=='1'
     page.evaluate('MISSIONS.forEach(m=>record(m).status="Complete");render("home")')
     assert page.locator('.home-next [data-open]').inner_text()=='Review assignment'
     page.evaluate('(saved)=>{state=JSON.parse(saved);save();render("home")}',saved_state)
-    page.locator('.home-grid [data-go="workspace"]').click()
+    assert page.locator('.home-next .primary').count()==1
+    assert page.locator('.home-progress progress').get_attribute('value')=='0'
+    assert not page.locator('#homeStudy a[href="/my-library"]').is_visible()
+    page.locator('#homeStudy summary').focus()
+    page.keyboard.press('Enter')
+    assert page.locator('#homeStudy a[href="/my-library"]').is_visible()
+    assert page.locator('#homeStudy [data-go="interview"]').is_visible()
+    page.locator('#homeStudy summary').click()
+    page.locator('#homeTeam summary').click()
+    assert page.locator('#homeTeam [data-go="incident"]').is_visible()
+    page.locator('#homeTeam summary').click()
+    page.locator('.home-next [data-go="backlog"]').click()
+    assert page.get_by_role('heading',name='Assignments',exact=True).is_visible()
+    assert page.locator('[data-view="backlog"]').get_attribute('aria-current')=='page'
     page.locator('[data-view="home"]').click()
-    assert page.locator('.home-next [data-open]').inner_text()=='Continue assignment'
-    page.evaluate('(saved)=>{state=JSON.parse(saved);save();render("home")}',saved_state)
-    assert page.locator('.home-grid .home-tile').count()==6
-    assert page.locator('.home-grid a[href="/my-library"]').is_visible()
-    assert not page.locator('.home-extra').first.evaluate('(el)=>el.open')
-    page.locator('.home-extra summary').first.click()
-    assert page.locator('.home-links [data-go="incident"]').is_visible()
-    page.locator('.home-extra summary').first.click()
+    page.locator('.home-progress [data-go="skills"]').click()
+    assert page.locator('[data-view="skills"]').get_attribute('aria-current')=='page'
+    page.locator('[data-view="home"]').click()
+    page.set_viewport_size({'width':320,'height':667})
+    start_box=page.locator('.home-next [data-open]').bounding_box()
+    assert 0<=start_box['y'] and start_box['y']+start_box['height']<page.locator('.mobile-tabs').bounding_box()['y']
+    assert page.evaluate('document.documentElement.scrollWidth===window.innerWidth')
+    assert page.locator('.mobile-tabs button').all_text_contents()==['Home','Assignments','Projects','Progress']
+    page.locator('.mobile-tabs [data-go="backlog"]').click()
+    assert page.get_by_role('heading',name='Assignments',exact=True).is_visible()
+    page.locator('.mobile-tabs [data-go="home"]').click()
+    page.locator('#headerAccount summary').click()
+    page.locator('[data-iv-theme]').click()
+    assert page.locator('html').get_attribute('data-theme')=='dark'
+    assert page.locator('.home-next').evaluate('(el)=>getComputedStyle(el).borderInlineStartColor')=='rgb(168, 183, 255)'
+    assert not page.locator('#homeTeam [data-go="incident"]').is_visible()
+    page.set_viewport_size({'width':1440,'height':900})
     page.locator('#headerAccount summary').click();assert page.locator('#headerAccount').evaluate('(el)=>el.open');page.keyboard.press('Escape');assert not page.locator('#headerAccount').evaluate('(el)=>el.open')
     page.locator('[data-view="ai-tools"]').click();assert page.locator('.ai-hub-card').count()==3
     assert not page.locator('.ai-hub-card .ux-detail p').first.is_visible()
@@ -59,7 +84,7 @@ with sync_playwright() as p:
     page.locator('[data-learn-toggle="1"]').click();assert not page.locator('#learn-body-1').is_visible()
     page.locator('[data-learn-jump="0"]').click();assert page.locator('#learn-body-0').is_visible()
     page.locator('#learn-body-0 [data-open="ENG-101"]').click();assert page.evaluate('view==="workspace"&&state.current==="ENG-101"')
-    for v in ['inbox','roadmap','projects','backlog','workspace','sprint','incident','team','skills','library','portfolio','settings','home']:
+    for v in ['inbox','roadmap','projects','backlog','sprint','incident','team','skills','library','portfolio','settings','home']:
         page.locator(f'[data-view="{v}"]').click();assert page.locator('h1').count()==1,v
     page.locator('[data-view="projects"]').click();page.locator('[data-work="repo"][data-val="campusflow"]').click();page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests!==null');assert page.evaluate('R(P(state.repo)).tests.some(t=>!t.pass)')
     page.locator('[data-work="file"][data-val="service.js"]').click();page.locator('#repoCode').fill(page.evaluate('PROJECTS[0].fix["service.js"]'));page.locator('[data-work="repotest"]').click();page.wait_for_function('R(P(state.repo)).tests?.every(t=>t.pass)')
