@@ -38,6 +38,10 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.object(registration,'mail_ready',return_value=True),patch.object(registration,'deliver_message',side_effect=mock_mail):
         s=login('student');a=login('admin')
         assert b'Forgot password?' in request('/login')[2]
+        for path in ('/forgot-password','/reset-password'):
+            assert request(path)[1]['Referrer-Policy']=='same-origin'
+        assert request('/account-security',cookie=a)[1]['Referrer-Policy']=='same-origin'
+        assert request('/profile',cookie=a)[1]['Referrer-Policy']=='same-origin'
         assert request('/forgot-password',{'email':'missing@example.test'})[0]==200 and not sent
         assert request('/forgot-password',{'email':'student@example.test'})[0]==200
         reset=code()
@@ -60,6 +64,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert b'<form data-email-submit method="post" action="/recovery-enroll">' in page and b'formmethod="post" formaction="/recovery-enroll"' in page
         before=len(sent)
         assert request('/recovery-enroll',cookie=a)[0]==400 and len(sent)==before
+        assert request('/recovery-enroll',enroll,cookie=a,origin='null')[0]==403
+        assert request('/recovery-enroll',enroll,cookie=a,origin='https://evil.example')[0]==403
         assert request('/recovery-enroll',{**enroll,'csrf':'bad'},cookie=a)[0]==403
         assert request('/recovery-enroll',{**enroll,'password':'wrong'},cookie=a)[0]==403
         assert request('/recovery-enroll',enroll,cookie=a)[0]==200

@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
         s=login();t=login();token=csrf(s)
         assert request('/profile')[0]==303
         assert request('/profile',cookie=s)[0]==200
+        assert request('/profile',cookie=s)[1]['Referrer-Policy']=='same-origin'
         assert b'old@example.test' in request('/profile',cookie=s)[2]
         assert request('/profile-name',{'csrf':'bad','name':'New Name'},cookie=s)[0]==403
         assert request('/profile-name',{'csrf':token,'name':'New Name'},cookie=s,origin='https://evil.example')[0]==403
