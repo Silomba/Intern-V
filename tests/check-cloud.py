@@ -131,6 +131,12 @@ with tempfile.TemporaryDirectory() as tmp:
         conn.execute('INSERT INTO sessions VALUES(?,?,?,?)',('admin-test',admin_id,'admin-csrf',9999999999))
     admin_cookie='cwe_session=admin-test'
     assert request('/portal',cookie=admin_cookie)[0]==200
+    admin_page=request('/portal',cookie=admin_cookie)[2]
+    assert all(x in admin_page for x in (b'Administrator dashboard',b'Awaiting human review',b'Account management',b'AI Developer Mode',b'Create mentor account',b'AI resource manager',b'Service configuration'))
+    assert b'Administrator dashboard' not in request('/portal',cookie=a)[2]
+    assert b'Administrator dashboard' not in request('/portal')[2]
+    assert b'@alice' in admin_page and b'@bob' in admin_page
+
     assert request('/api/reviews',cookie=admin_cookie)[0]==403
     rid=next(x['id'] for x in json.loads(request('/api/reviews',cookie=a)[2])['items'] if x['title']=='Test evidence')
     assert request('/review','POST',form={'csrf':'admin-csrf','id':rid,'feedback':'Check edge cases.'},cookie=admin_cookie)[0]==303

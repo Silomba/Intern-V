@@ -3,7 +3,7 @@ import argparse, getpass, hashlib, hmac, html, json, mimetypes, os, re, secrets,
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, urlencode
 import ai_service
 import eli_mentor
 import registration
@@ -335,27 +335,90 @@ class Handler(BaseHTTPRequestHandler):
             return '<div class="note">Email delivery is not configured yet. You can register now, but your email remains unverified.</div>'
         controls=field('username','Username',maxlength=32)+field('password','Password','password',128)
         return '<article class="card" style="margin-top:16px"><h2>Email verification</h2><p>Enter the verification code sent to your email, or request a new code.</p>'+form('/verify-email',controls+field('code','Verification code',maxlength=80),button='Verify email')+form('/resend-email',controls,button='Send new code').replace('id="username"','id="resend_username"').replace('for="username"','for="resend_username"').replace('id="password"','id="resend_password"').replace('for="password"','for="resend_password"')+'</article>'
+    def admin_dashboard(self,u):
+        if u['role']!='admin':raise ValueError('Administrator access required.')
+        params=parse_qs(urlparse(self.path).query)
+        q=params.get('q',[''])[0].strip()[:80]
+        role=params.get('role',[''])[0]
+        state=params.get('state',[''])[0]
+        if role not in ('student','mentor','admin'):role=''
+        if state not in ('active','suspended'):state=''
+        def number(key):
+            try:return max(1,min(1000000,int(params.get(key,['1'])[0])))
+            except ValueError:return 1
+        page=number('page');review_page=number('review_page')
+        def link(**changes):
+            query={'q':q,'role':role,'state':state,'page':page,'review_page':review_page}
+            query.update(changes)
+            return E('/portal?'+urlencode({k:v for k,v in query.items() if v not in ('',1)}))
+        def pager(current,total,size,key,anchor):
+            last=max(1,(total+size-1)//size)
+            prev='<a class="btn" href="'+link(**{key:current-1})+'#'+anchor+'">Previous</a>' if current>1 else ''
+            nxt='<a class="btn" href="'+link(**{key:current+1})+'#'+anchor+'">Next</a>' if current<last else ''
+            return '<nav class="admin-pager" aria-label="Pagination">'+prev+'<span>Page '+str(current)+' of '+str(last)+' · '+str(total)+' results</span>'+nxt+'</nav>'
+        filters=[];args=[]
+        if q:
+            term='%'+q.lower().replace('!','!!').replace('%','!%').replace('_','!_')+'%'
+            filters.append("(LOWER(users.username) LIKE ? ESCAPE '!' OR LOWER(users.name) LIKE ? ESCAPE '!')");args.extend((term,term))
+        if role:filters.append('users.role=?');args.append(role)
+        if state:filters.append('account_suspensions.user_id IS '+('NOT NULL' if state=='suspended' else 'NULL'))
+        where=' WHERE '+' AND '.join(filters) if filters else ''
+        joined=' FROM users LEFT JOIN account_suspensions ON account_suspensions.user_id=users.id'
+        with connect() as c:
+            roles={r['role']:r['n'] for r in c.execute('SELECT role,count(*) AS n FROM users GROUP BY role').fetchall()}
+            suspended=c.execute('SELECT count(*) AS n FROM account_suspensions').fetchone()['n']
+            sessions=c.execute('SELECT count(DISTINCT user_id) AS n FROM sessions WHERE expires>? AND NOT EXISTS (SELECT 1 FROM account_suspensions WHERE account_suspensions.user_id=sessions.user_id)',(int(time.time()),)).fetchone()['n']
+            verified=c.execute('SELECT count(*) AS n FROM account_profiles WHERE email_verified=1').fetchone()['n']
+            submissions=c.execute('SELECT count(*) AS n FROM evidence').fetchone()['n']
+            pending=c.execute('SELECT count(*) AS n FROM evidence WHERE NOT EXISTS (SELECT 1 FROM reviews WHERE reviews.evidence_id=evidence.id)').fetchone()['n']
+            count=c.execute('SELECT count(*) AS n'+joined+where,tuple(args)).fetchone()['n']
+            page=min(page,max(1,(count+24)//25))
+            accounts=c.execute('SELECT users.id,username,name,role,CASE WHEN account_suspensions.user_id IS NULL THEN 0 ELSE 1 END AS suspended,(SELECT email_verified FROM account_profiles WHERE user_id=users.id) AS email_verified,(SELECT count(*) FROM evidence WHERE user_id=users.id) AS submissions,(SELECT count(*) FROM backups WHERE user_id=users.id) AS has_backup'+joined+where+' ORDER BY users.id DESC LIMIT 25 OFFSET ?',tuple(args)+((page-1)*25,)).fetchall()
+            review_page=min(review_page,max(1,(submissions+19)//20))
+            rows=c.execute('SELECT evidence.id,evidence.label,evidence.created,users.name AS student FROM evidence JOIN users ON users.id=evidence.user_id ORDER BY evidence.id DESC LIMIT 20 OFFSET ?',((review_page-1)*20,)).fetchall()
+            reviews={r['id']:[] for r in rows}
+            if rows:
+                ids=tuple(reviews)
+                for review in c.execute('SELECT reviews.evidence_id,reviews.created,reviews.feedback,users.name AS mentor FROM reviews JOIN users ON users.id=reviews.mentor_id WHERE evidence_id IN ('+','.join('?' for _ in ids)+') ORDER BY reviews.id DESC',ids).fetchall():reviews[review['evidence_id']].append(review)
+        metrics=[('Total accounts',sum(roles.values()),'All registered roles'),('Students',roles.get('student',0),'Internship accounts'),('Mentors',roles.get('mentor',0),'Human reviewers'),('Administrators',roles.get('admin',0),'Privileged accounts'),('Active sessions',sessions,'Accounts with unexpired sessions; not live presence'),('Suspended accounts',suspended,'Access disabled'),('Verified emails',verified,'Across all roles'),('Awaiting human review',pending,'Of '+str(submissions)+' submissions')]
+        intro='<div class="admin-console"><section class="admin-hero" id="overview"><div><div class="eyebrow">INTERN-V / OPERATIONS</div><h2>Administrator dashboard</h2><p>Manage your training platform, users, reviews and service configuration.</p></div><span>Administrator access</span></section><nav class="admin-nav" aria-label="Administration sections"><a href="#overview">Overview</a><a href="#accounts">Accounts</a><a href="#staff">Mentors</a><a href="#reviews">Reviews</a><a href="#ai">AI management</a><a href="#services">Services</a></nav><section class="admin-metrics" aria-label="Platform statistics">'+''.join('<article class="card admin-metric"><small>'+E(label)+'</small><strong>'+str(value)+'</strong><p>'+E(note)+'</p></article>' for label,value,note in metrics)+'</section>'
+        def options(values,selected):
+            return ''.join('<option value="'+E(value)+'"'+(' selected' if value==selected else '')+'>'+E(label)+'</option>' for value,label in values)
+        intro+='<section class="card admin-section" id="accounts"><h2>Account management</h2><p class="muted">Search by username or display name, or filter by role and account status. Administrator accounts cannot be suspended here.</p><form class="admin-filters" method="get" action="/portal#accounts"><div><label for="account_search">Search accounts</label><input class="field" id="account_search" name="q" maxlength="80" value="'+E(q)+'" placeholder="Username or name"></div><div><label for="account_role">Role</label><select class="field" id="account_role" name="role">'+options([('','All roles'),('student','Student'),('mentor','Mentor'),('admin','Administrator')],role)+'</select></div><div><label for="account_state">Status</label><select class="field" id="account_state" name="state">'+options([('','All statuses'),('active','Active'),('suspended','Suspended')],state)+'</select></div><div class="admin-filter-actions"><button class="btn primary" type="submit">Filter</button><a class="btn" href="/portal#accounts">Clear</a></div></form><div class="admin-table-wrap"><table><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th><th>Action</th></tr></thead><tbody>'
+        for a in accounts:
+            action='restore' if a['suspended'] else 'suspend'
+            button='<form method="post" action="/account-state">'+csrf(u)+'<input type="hidden" name="target" value="'+E(a['username'])+'"><input type="hidden" name="action" value="'+action+'"><button class="btn admin-'+action+'" type="submit">'+action.title()+'</button></form>' if a['role']!='admin' else 'Protected'
+            intro+='<tr><td><strong>'+E(a['name'])+'</strong><small>@'+E(a['username'])+'</small></td><td>'+E(a['role'].title())+'</td><td><span class="admin-status '+('is-suspended' if a['suspended'] else 'is-active')+'">'+('Suspended' if a['suspended'] else 'Active')+'</span></td><td>'+('Verified' if a['email_verified']==1 else 'Unverified' if a['email_verified']==0 else 'Legacy')+'</td><td>'+str(a['submissions'])+'</td><td>'+('Saved' if a['has_backup'] else 'None')+'</td><td>'+button+'</td></tr>'
+        if not accounts:intro+='<tr><td colspan="7">No accounts match these filters.</td></tr>'
+        intro+='</tbody></table></div>'+pager(page,count,25,'page','accounts')+'</section>'
+        intro+='<section class="card admin-section" id="staff"><h2>Create mentor account</h2>'+form('/mentor',field('username','Username',maxlength=32)+field('name','Display name')+field('password','Temporary password (12+ characters, uppercase/number/symbol)','password',128),u,'Create mentor')+'<p class="muted">Use a unique password. Mentors can change their password in My profile and recover it with a verified email.</p></section>'
+        intro+='<section id="ai" class="admin-section"><h2>AI management</h2>'
+        enabled=ai_test_mode()
+        with connect() as c:
+            allowed=c.execute('SELECT users.username FROM ai_test_accounts JOIN users ON users.id=ai_test_accounts.user_id ORDER BY users.username').fetchall()
+        allowlist=', '.join(E(x['username']) for x in allowed) or 'No test accounts enabled'
+        switch='disable' if enabled else 'enable'
+        intro+='<article class="card" style="margin-bottom:16px"><h2>AI Developer Mode</h2><p><strong>'+('Enabled' if enabled else 'Disabled')+'</strong> · Designated student accounts only.</p><p>Authorized test accounts bypass daily, hourly and per-minute app AI request quotas. Provider billing and concurrency safeguards still apply. Ordinary students retain normal limits.</p>'+form('/ai-test-mode','<input type="hidden" name="action" value="'+switch+'">',u,'Disable developer mode' if enabled else 'Enable developer mode')+'<p><strong>Authorized test accounts:</strong> '+allowlist+'</p>'+form('/ai-test-mode',field('target','Student test account username',maxlength=32)+'<label for="ai_test_action">Action</label><select class="field" name="action" id="ai_test_action"><option value="grant">Grant developer access</option><option value="revoke">Revoke developer access</option></select>',u,'Update test access')+'<p class="muted">Disable Developer Mode before public release. A server environment value of CWE_AI_TEST_MODE=false overrides this setting.</p></article>'
+        intro+=economy_card()
+        intro+='<article class="card" style="margin-bottom:16px"><h2>AI provider diagnostics</h2><p>Provider: '+E(ai_service.provider_name())+' · Model: '+E(ai_service.model())+'</p><p>'+('API key configured. Live response not yet verified by this page.' if ai_service.configured() else E(ai_service.configuration_error()))+'</p><p>Send a small synthetic engineering question only. No student data or secrets are included. Provider quotas and charges may apply.</p>'+form('/ai-provider-test','',u,'Test AI connection')+'</article>'
+        intro+='</section><section class="card admin-section" id="services"><h2>Service configuration</h2><div class="admin-service"><strong>AI provider</strong><span>'+('Configured' if ai_service.configured() else 'Not configured')+'</span></div>'
+        if CLOUD:
+            intro+='<div class="admin-service"><strong>Email services</strong><span>'+('Configured; delivery not verified' if registration.mail_ready() else 'Not configured')+'</span></div><p class="muted">Configuration indicators are not live health checks.</p><a class="btn" href="/account-security">Recovery email &amp; test delivery</a>'
+        intro+='</section><section id="reviews" class="admin-section"><h2>Submitted work</h2><p class="muted">Human review queue · latest submissions first. Automated reviews do not count as human feedback.</p><div class="stack">'
+        for r in rows:
+            feedback=''.join(f'<div class="note" style="margin-top:10px"><strong>{E(a["mentor"])} · {E(a["created"])}</strong><p style="white-space:pre-wrap">{E(a["feedback"])}</p></div>' for a in reviews[r['id']]) or '<p class="muted">Awaiting human review.</p>'
+            reviewform=form('/review',f'<input type="hidden" name="id" value="{r["id"]}"><label>Evidence-based feedback</label><textarea name="feedback" rows="4" maxlength="8000" required></textarea>',u,'Record review')
+            intro+=f'<article class="card"><div class="sectionhead"><div><h3>{E(r["label"])}</h3><p>{E(r["student"])} · {E(r["created"])}</p></div><a class="btn" href="/download?id={r["id"]}">Download JSON</a></div>{feedback}{reviewform}</article>'
+        if not rows:intro+='<article class="card"><p>No submissions yet.</p></article>'
+        return intro+'</div>'+pager(review_page,submissions,20,'review_page','reviews')+'</section></div>'
     def dashboard(self,u):
+        if u['role']=='admin':return self.admin_dashboard(u)
         with connect() as c:
             rows=c.execute('SELECT evidence.*, users.name AS student FROM evidence JOIN users ON users.id=evidence.user_id '+('WHERE user_id=? ' if u['role']=='student' else '')+'ORDER BY evidence.id DESC', (u['id'],) if u['role']=='student' else ()).fetchall()
-            users=c.execute('SELECT role,count(*) AS n FROM users GROUP BY role').fetchall()
-            accounts=c.execute('SELECT users.id,username,name,role,CASE WHEN account_suspensions.user_id IS NULL THEN 0 ELSE 1 END AS suspended,account_profiles.email_verified,(SELECT count(*) FROM evidence WHERE user_id=users.id) AS submissions,(SELECT count(*) FROM backups WHERE user_id=users.id) AS has_backup FROM users LEFT JOIN account_suspensions ON account_suspensions.user_id=users.id LEFT JOIN account_profiles ON account_profiles.user_id=users.id ORDER BY users.id DESC LIMIT 100').fetchall() if u['role']=='admin' else []
             reviews={r['id']:c.execute('SELECT reviews.*,users.name AS mentor FROM reviews JOIN users ON users.id=reviews.mentor_id WHERE evidence_id=? ORDER BY reviews.id DESC',(r['id'],)).fetchall() for r in rows}
         intro=''
         if u['role']=='student':
             intro='<div class="hero"><div><div class="eyebrow">STUDENT WORKSPACE</div><h1>Ready to continue learning?</h1><p>Open your internship dashboard to follow your learning path. Submit evidence here only when you need a human mentor to review your work.</p><a class="btn primary" href="/workplace">Open engineering workplace</a></div><div class="hero-graphic"><div class="line"><span>Submitted evidence</span><span>'+str(len(rows))+'</span></div></div></div><article class="card" style="margin:18px 0"><h2>Submit evidence for human review</h2>'+form('/submit',field('label','Submission title')+'<label for="evidenceFile">Select exported evidence JSON (optional)</label><input id="evidenceFile" type="file" accept=".json,application/json"><label for="evidenceText">Evidence JSON (file contents or paste)</label><textarea id="evidenceText" name="data" rows="6" required maxlength="2097152"></textarea>',u,'Submit to mentor')+'</article>'
-        elif u['role']=='admin':
-            intro='<div class="stats">'+''.join(f'<article class="card stat"><small>{E(x["role"])}</small><strong>{x["n"]}</strong></article>' for x in users)+'</div><article class="card" style="margin-bottom:16px"><h2>Create mentor account</h2>'+form('/mentor',field('username','Username',maxlength=32)+field('name','Display name')+field('password','Temporary password (12+ characters, uppercase/number/symbol)','password',128),u,'Create mentor')+'<p class="muted">Use a unique password. Mentors can change their password in My profile and recover it with a verified email.</p></article>'
-            enabled=ai_test_mode()
-            with connect() as c:
-                allowed=c.execute('SELECT users.username FROM ai_test_accounts JOIN users ON users.id=ai_test_accounts.user_id ORDER BY users.username').fetchall()
-            allowlist=', '.join(E(x['username']) for x in allowed) or 'No test accounts enabled'
-            switch='disable' if enabled else 'enable'
-            intro+='<article class="card" style="margin-bottom:16px"><h2>AI Developer Mode</h2><p><strong>'+('Enabled' if enabled else 'Disabled')+'</strong> · Designated student accounts only.</p><p>Authorized test accounts bypass daily, hourly and per-minute app AI request quotas. Provider billing and concurrency safeguards still apply. Ordinary students retain normal limits.</p>'+form('/ai-test-mode','<input type="hidden" name="action" value="'+switch+'">',u,'Disable developer mode' if enabled else 'Enable developer mode')+'<p><strong>Authorized test accounts:</strong> '+allowlist+'</p>'+form('/ai-test-mode',field('target','Student test account username',maxlength=32)+'<label for="ai_test_action">Action</label><select class="field" name="action" id="ai_test_action"><option value="grant">Grant developer access</option><option value="revoke">Revoke developer access</option></select>',u,'Update test access')+'<p class="muted">Disable Developer Mode before public release. A server environment value of CWE_AI_TEST_MODE=false overrides this setting.</p></article>'
-            if CLOUD:intro+='<article class="card" style="margin-bottom:16px"><h2>Email services</h2><p>'+('Resend credentials configured. Delivery needs verification.' if registration.mail_ready() else 'Set RESEND_API_KEY and CWE_EMAIL_FROM on Render.')+'</p><a class="btn" href="/account-security">Recovery email &amp; test delivery</a></article>'
-            intro+=economy_card()
-            intro+='<article class="card" style="margin-bottom:16px"><h2>AI provider diagnostics</h2><p>Provider: '+E(ai_service.provider_name())+' · Model: '+E(ai_service.model())+'</p><p>'+('API key configured. Live response not yet verified by this page.' if ai_service.configured() else E(ai_service.configuration_error()))+'</p><p>Send a small synthetic engineering question only. No student data or secrets are included. Provider quotas and charges may apply.</p>'+form('/ai-provider-test','',u,'Test AI connection')+'</article>'
-            intro+='<article class="card"><h2>Account management</h2><p>Latest 100 accounts. Suspend or restore any student or mentor by username; administrator accounts cannot be changed here.</p>'+form('/account-state',field('target','Username',maxlength=32)+'<label for="account_action">Action</label><select class="field" name="action" id="account_action"><option value="suspend">Suspend</option><option value="restore">Restore</option></select>',u,'Update account')+'<div style="overflow:auto"><table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th></tr></thead><tbody>'+''.join(f'<tr><td>{E(a["username"])}</td><td>{E(a["role"])}</td><td>{"Suspended" if a["suspended"] else "Active"}</td><td>{"Verified" if a["email_verified"]==1 else "Unverified" if a["email_verified"]==0 else "Legacy"}</td><td>{a["submissions"]}</td><td>{"Saved" if a["has_backup"] else "None"}</td></tr>' for a in accounts)+'</tbody></table></div></article>'
         else:intro='<article class="card" style="margin-bottom:16px"><h2>Mentor review queue</h2><p>Download submissions, inspect source, independently reproduce tests and record specific feedback. Do not equate automated practice scores with hiring suitability.</p></article>'
         cards=[]
         for r in rows:
