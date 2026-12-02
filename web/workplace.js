@@ -346,4 +346,29 @@ case 'interviewstart':if(state.interviewActive==='live')switchInterviewSource('l
 case 'interviewnext':case 'interviewskip':unlockInterviewAudio();submitInterviewAnswer(cmd==='interviewskip',false);break;
 }});
 render('home');
-if(window.CWE_ACCOUNT){const el=document.createElement('a');el.href='/portal';el.className='btn';el.textContent='Account portal';document.querySelector('.topright').prepend(el)}
+// Use the existing accessible account dropdown instead of a duplicate portal button.
+if(window.CWE_ACCOUNT){
+ const account=document.getElementById('headerAccount');
+ const summary=account?.querySelector('summary');
+ const popover=account?.querySelector('.account-popover');
+ const profile=summary?.querySelector('.profile');
+ const name=document.getElementById('profileName');
+ if(summary&&popover&&profile&&name){
+  const label=document.createElement('strong');
+  label.textContent='My Account';
+  summary.setAttribute('aria-label','My Account');
+  summary.insertBefore(label,profile);
+  popover.querySelector('strong').replaceWith(name);
+  profile.remove();
+  const settings=popover.querySelector('[data-go="settings"]');
+  for(const [title,view] of [['My portfolio','portfolio'],['My reviews','reviews']]){
+   const button=document.createElement('button');
+   button.type='button';button.dataset.go=view;button.textContent=title;
+   popover.insertBefore(button,settings);
+  }
+  const submissions=document.createElement('button');
+  submissions.type='button';submissions.textContent='Submissions & mentor feedback';
+  submissions.addEventListener('click',()=>location.assign('/portal'));
+  popover.insertBefore(submissions,settings);
+ }
+}
