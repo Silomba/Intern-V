@@ -572,11 +572,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.security_page(u,'Your name has been saved.')
             if CLOUD and path in ('/profile-password','/profile-email-start','/profile-email-confirm'):
                 uid=u['id']
-                if not reserve_limit('profile-security:'+str(uid),900,8):return self.security_page(u,'Too many attempts. Try later.',429)
                 current=f.get('current_password' if path=='/profile-password' else 'password','')
                 if not 1<=len(current)<=128:return self.security_page(u,'Enter your current password.',400)
                 new_password=f.get('new_password','')
                 if path=='/profile-password' and (not valid_password(new_password,u['role']) or new_password!=f.get('confirm_password','') or new_password==current):return self.security_page(u,password_hint(u['role'])+' Choose a different password and confirm it.',400)
+                if not reserve_limit('profile-security:'+str(uid),900,8):return self.security_page(u,'Too many attempts. Try later.',429)
                 if path!='/profile-password' and not registration.mail_ready():return self.security_page(u,'Email service is not configured.',503)
                 if path=='/profile-email-start':
                     try:new_email=registration.normalize_email(f.get('email',''))
