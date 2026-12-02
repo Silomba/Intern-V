@@ -1,6 +1,8 @@
 name: Account regression tests
 on:
   push:
+    branches: [main, feature/operations-workspace-hardening]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
@@ -14,6 +16,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m py_compile portal.py cloud.py registration.py recovery.py google_signin.py eli_mentor.py ai_service.py
+      - run: python tests/check-operations.py
       - run: python tests/check-recovery.py
       - run: python tests/check-profile.py
       - run: python tests/check-cloud.py
@@ -25,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check easy-workplace.js && node --check cloud-backup.js && node --check ai-lab.js
+      - run: node --check easy-workplace.js && node --check cloud-backup.js && node --check ai-lab.js && node --check platform-upgrade.js
       - run: node tests/check.js && node tests/check-projects.cjs
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/check-browser-fixture.py && python tests/check-onboarding.py --fixture && python tests/check-ai-browser.py && python tests/check-team.py

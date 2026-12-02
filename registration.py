@@ -31,7 +31,7 @@ def deliver_message(email,subject,text):
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,*a,**k):return None
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as res:
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=10) as res:
             return 200<=res.status<300
     except urllib.error.HTTPError as exc:
         logging.warning('Email provider rejected request: HTTP %s',exc.code)

@@ -91,7 +91,7 @@ with sync_playwright() as p:
     page.get_by_text('When would you prefer a tree to a hash table?',exact=True).wait_for()
     assert page.evaluate('interviewRequests[2].context.recentAnswers[0].answer==="Use chaining or open addressing."')
     assert page.evaluate('interviewRequests[2].context.previousQuestions.includes("How does a hash table handle collisions?")')
-    page.evaluate("window.fetch=async(url,opt)=>url.endsWith('/status')?{ok:true,json:async()=>({enabled:true,csrf:'fixture'})}:{ok:false,json:async()=>({error:'Mock quota exhausted'})}")
+    page.evaluate("()=>{window.fetch=async(url,opt)=>url.endsWith('/status')?{ok:true,json:async()=>({enabled:true,csrf:'fixture'})}:{ok:false,json:async()=>({error:'Mock quota exhausted'})};}")
     page.locator('[data-work="interviewliveskip"]').click()
     page.get_by_text('Mock quota exhausted',exact=True).wait_for()
     assert page.locator('[data-work="interviewretry"]').count()==1

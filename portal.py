@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse, urlencode
 import ai_service
 import eli_mentor
 import registration
+import operations
 import recovery
 import google_signin
 from contextlib import contextmanager
@@ -21,7 +22,7 @@ if DATABASE_URL:
 ROOT=Path(__file__).resolve().parent
 DB=Path.home()/'.codewitheli'/'portal.sqlite3'
 MAX=3*1024*1024
-STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js'}
+STATIC={'index.html','styles.css','missions.js','projects.js','app.js','workplace.js','onboarding.js','team-engine.js','portal.js','ai-lab.js','runner.js','cloud-backup.js','easy-workplace.js','easy-workplace.css','my-reviews.js','platform-upgrade.js','platform-upgrade.css'}
 E=lambda s:html.escape(str(s),quote=True)
 class PgConnection:
     def __init__(self,c):self.c=c
@@ -51,6 +52,7 @@ def init():
     with connect() as c:
         c.executescript(schema)
         c.executescript(registration.SCHEMA)
+        c.executescript(operations.SCHEMA)
         c.executescript(recovery.SCHEMA)
         c.executescript(google_signin.SCHEMA)
         c.executescript(eli_mentor.SCHEMA)
@@ -166,7 +168,7 @@ def layout(title,body,u=None,auth=False):
         top=f'<details class="account-menu"><summary aria-label="Account options"><span class="avatar">{E(initials)}</span><span class="profile"><strong>{E(u["name"])}</strong><small>{E(u["role"].title())}</small></span><span class="header-chevron" aria-hidden="true"></span></summary><div class="account-popover"><strong>{E(u["name"])}</strong><p class="muted">{E(u["role"].title())} account</p>'+('<p><a href="/profile">My profile</a></p>' if CLOUD else '')+form('/logout','',u,'Sign out')+'</div></details>'
     else:top='<span class="header-beta">'+('Training beta' if CLOUD else 'Local pilot')+'</span>'
     heading='' if auth else f'<div class="pagehead"><div><div class="eyebrow">ACCOUNT &amp; REVIEW</div><h1>{E(title)}</h1></div></div>'
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/easy-workplace.css"><script defer src="/portal.js"></script></head><body class="account-page"><header class="topbar portal-header"><a href="/portal" class="portal-brand"><span class="brandmark" aria-hidden="true">&lt;/&gt;</span><span class="portal-brand-text"><strong>Intern-V</strong><small>CodeWithEli</small></span></a><div class="topright">{top}</div></header><main class="content" style="max-width:1060px">{heading}{body}<footer>Training portal · Synthetic training evidence · No accredited credential</footer></main></body></html>'''
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{E(title)} | CodeWithEli</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/easy-workplace.css"><link rel="stylesheet" href="/platform-upgrade.css"><script defer src="/portal.js"></script><script defer src="/platform-upgrade.js"></script></head><body class="account-page"><header class="topbar portal-header"><a href="/portal" class="portal-brand"><span class="brandmark" aria-hidden="true">&lt;/&gt;</span><span class="portal-brand-text"><strong>Intern-V</strong><small>CodeWithEli</small></span></a><div class="topright">{top}</div></header><main class="content" style="max-width:1060px">{heading}{body}<footer>Training portal · Synthetic training evidence · No accredited credential</footer></main></body></html>'''
 class Handler(BaseHTTPRequestHandler):
     def reply(self,status,body,content='text/html; charset=utf-8',headers=None):
         # Same-origin form pages must preserve the browser's POST Origin. Never send referrers cross-origin.
@@ -219,6 +221,9 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/workplace':
             if not u or u['role']!='student':return self.redirect()
             return self.reply(200,(ROOT/'index.html').read_text().replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'").replace(" 'unsafe-eval' blob:","") if CLOUD else (ROOT/'index.html').read_text().replace("connect-src 'none'","connect-src 'self'").replace('worker-src blob:',"worker-src 'self'"))
+        if CLOUD and path=='/api/announcement':
+            if not u:return self.json_reply(403,{'error':'Sign in required.'})
+            return self.json_reply(200,{'message':operations.announcement(connect)})
         if path=='/api/reviews':return self.student_reviews(u)
         if path=='/api/backup' and CLOUD:
             if not u or u['role']!='student':return self.json_reply(403,{'error':'Student login required.'})
@@ -342,7 +347,7 @@ class Handler(BaseHTTPRequestHandler):
         body+='<p class="profile-service muted">Email service: '+('Configured (delivery not verified)' if registration.mail_ready() else 'Not configured')+'.</p></article><article class="card profile-section"><h2>Change password</h2><p class="muted">Use your current Intern-V password. '+E(password_hint(account['role']))+' A longer password is recommended. You will be signed out on all devices.</p>'
         if google:body+='<p class="note">This changes your Intern-V password, not your Google password. '+('If you have never set a local password, use password recovery with your verified email first.' if registration.student_email_enabled() else 'Continue signing in with Google if you have no local password.')+'</p>'
         fields=password_field('current_password','Current password','current_password')+password_field('new_password','New password','new_password',True)+password_field('confirm_password','Confirm new password','confirm_password',True)
-        body+=form('/profile-password',fields,u,'Change password')+('<p class="profile-service"><a href="/forgot-password">Forgot your Intern-V password?</a></p>' if u['role']!='student' or registration.student_email_enabled() else '')+'</article></div><p><a class="btn" href="'+('/workplace' if u['role']=='student' else '/portal')+'">Back to '+('workspace' if u['role']=='student' else 'dashboard')+'</a></p></section>'
+        body+=form('/profile-password',fields,u,'Change password')+operations.session_panel(connect,u,E,form,field)+('<p class="profile-service"><a href="/forgot-password">Forgot your Intern-V password?</a></p>' if u['role']!='student' or registration.student_email_enabled() else '')+'</article></div><p><a class="btn" href="'+('/workplace' if u['role']=='student' else '/portal')+'">Back to '+('workspace' if u['role']=='student' else 'dashboard')+'</a></p></section>'
         return self.reply(status,layout('My profile',body,u))
 
     def google_button(self):
@@ -422,7 +427,7 @@ class Handler(BaseHTTPRequestHandler):
                 ids=tuple(reviews)
                 for review in c.execute('SELECT reviews.evidence_id,reviews.created,reviews.feedback,users.name AS mentor FROM reviews JOIN users ON users.id=reviews.mentor_id WHERE evidence_id IN ('+','.join('?' for _ in ids)+') ORDER BY reviews.id DESC',ids).fetchall():reviews[review['evidence_id']].append(review)
         metrics=[('Total accounts',sum(roles.values()),'All registered roles'),('Students',roles.get('student',0),'Internship accounts'),('Mentors',roles.get('mentor',0),'Human reviewers'),('Administrators',roles.get('admin',0),'Privileged accounts'),('Active sessions',sessions,'Accounts with unexpired sessions; not live presence'),('Suspended accounts',suspended,'Access disabled'),('Verified emails',verified,'Across all roles'),('Awaiting human review',pending,'Of '+str(submissions)+' submissions')]
-        intro='<div class="admin-console"><section class="admin-hero" id="overview"><div><div class="eyebrow">INTERN-V / OPERATIONS</div><h2>Administrator dashboard</h2><p>Manage your training platform, users, reviews and service configuration.</p></div><span>Administrator access</span></section><nav class="admin-nav" aria-label="Administration sections"><a href="#overview">Overview</a><a href="#accounts">Accounts</a><a href="#staff">Mentors</a><a href="#reviews">Reviews</a><a href="#ai">AI management</a><a href="#services">Services</a></nav><section class="admin-metrics" aria-label="Platform statistics">'+''.join('<article class="card admin-metric"><small>'+E(label)+'</small><strong>'+str(value)+'</strong><p>'+E(note)+'</p></article>' for label,value,note in metrics)+'</section>'
+        intro='<div class="admin-console"><section class="admin-hero" id="overview"><div><div class="eyebrow">INTERN-V / OPERATIONS</div><h2>Administrator dashboard</h2><p>Manage your training platform, users, reviews and service configuration.</p></div><span>Administrator access</span></section><nav class="admin-nav" aria-label="Administration sections"><a href="#overview">Overview</a><a href="#accounts">Accounts</a><a href="#staff">Mentors</a><a href="#reviews">Reviews</a><a href="#ai">AI management</a><a href="#services">Services</a><a href="#operations">Operations</a></nav><section class="admin-metrics" aria-label="Platform statistics">'+''.join('<article class="card admin-metric"><small>'+E(label)+'</small><strong>'+str(value)+'</strong><p>'+E(note)+'</p></article>' for label,value,note in metrics)+'</section>'
         def options(values,selected):
             return ''.join('<option value="'+E(value)+'"'+(' selected' if value==selected else '')+'>'+E(label)+'</option>' for value,label in values)
         intro+='<section class="card admin-section" id="accounts"><h2>Account management</h2><p class="muted">Search by username or display name, or filter by role and account status. Administrator accounts cannot be suspended here.</p><form class="admin-filters" method="get" action="/portal#accounts"><div><label for="account_search">Search accounts</label><input class="field" id="account_search" name="q" maxlength="80" value="'+E(q)+'" placeholder="Username or name"></div><div><label for="account_role">Role</label><select class="field" id="account_role" name="role">'+options([('','All roles'),('student','Student'),('mentor','Mentor'),('admin','Administrator')],role)+'</select></div><div><label for="account_state">Status</label><select class="field" id="account_state" name="state">'+options([('','All statuses'),('active','Active'),('suspended','Suspended')],state)+'</select></div><div class="admin-filter-actions"><button class="btn primary" type="submit">Filter</button><a class="btn" href="/portal#accounts">Clear</a></div></form><div class="admin-table-wrap"><table><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Email</th><th>Submissions</th><th>Backup</th><th>Action</th></tr></thead><tbody>'
@@ -445,7 +450,7 @@ class Handler(BaseHTTPRequestHandler):
         intro+='</section><section class="card admin-section" id="services"><h2>Service configuration</h2><div class="admin-service"><strong>AI provider</strong><span>'+('Configured' if ai_service.configured() else 'Not configured')+'</span></div>'
         if CLOUD:
             intro+='<div class="admin-service"><strong>Email services</strong><span>'+('Configured; delivery not verified' if registration.mail_ready() else 'Not configured')+'</span></div><p class="muted">Configuration indicators are not live health checks.</p><a class="btn" href="/admin/email">Manage email services</a>'
-        intro+='</section><section id="reviews" class="admin-section"><h2>Submitted work</h2><p class="muted">Human review queue · latest submissions first. Automated reviews do not count as human feedback.</p><div class="stack">'
+        intro+='</section>'+operations.dashboard(connect,u,E,form,field)+'<section id="reviews" class="admin-section"><h2>Submitted work</h2><p class="muted">Human review queue · latest submissions first. Automated reviews do not count as human feedback.</p><div class="stack">'
         for r in rows:
             feedback=''.join(f'<div class="note" style="margin-top:10px"><strong>{E(a["mentor"])} · {E(a["created"])}</strong><p style="white-space:pre-wrap">{E(a["feedback"])}</p></div>' for a in reviews[r['id']]) or '<p class="muted">Awaiting human review.</p>'
             reviewform=form('/review',f'<input type="hidden" name="id" value="{r["id"]}"><label>Evidence-based feedback</label><textarea name="feedback" rows="4" maxlength="8000" required></textarea>',u,'Record review')
@@ -668,8 +673,24 @@ class Handler(BaseHTTPRequestHandler):
                     profile=c.execute('SELECT email_verified FROM account_profiles WHERE user_id=?',(row['id'],)).fetchone()
                     if CLOUD and registration.mail_ready() and profile and not profile['email_verified'] and (row['role']!='student' or registration.student_email_enabled()):return self.auth_page('login','Verify your email before signing in. Use the verification link below.',403)
                     token=secrets.token_urlsafe(32);c.execute('DELETE FROM sessions WHERE expires<=? OR token=?',(int(time.time()),self.token()));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(token,row['id'],secrets.token_urlsafe(32),int(time.time())+8*3600))
+                if CLOUD:operations.record_login(connect,row['id'])
                 return self.redirect('/workplace' if row['role']=='student' else '/portal',cookie=f'cwe_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
             if not u or not hmac.compare_digest(f.get('csrf',''),u['csrf']):return self.error_page('Invalid or expired session.',403)
+            if CLOUD and path=='/sessions-revoke':
+                if not reserve_limit('sessions-revoke:'+str(u['id']),900,5):return self.security_page(u,'Too many attempts. Try again later.',429)
+                with connect() as c:
+                    account=c.execute('SELECT password FROM users WHERE id=?',(u['id'],)).fetchone()
+                    password=f.get('password','')
+                    if not account or not 1<=len(password)<=128 or not verify(password,account['password']):return self.security_page(u,'Current password is incorrect.',403)
+                    c.execute('DELETE FROM sessions WHERE user_id=? AND token<>?',(u['id'],self.token()))
+                return self.security_page(u,'Other sessions have been signed out.')
+            if CLOUD and path=='/admin-announcement' and u['role']=='admin':
+                message=f.get('message','').strip()
+                if len(message)>500 or any(ord(ch)<32 and ch not in '\n\t' for ch in message):return self.error_page('Use up to 500 characters.',400,u)
+                with connect() as c:
+                    c.execute("INSERT INTO platform_settings(setting,value) VALUES('announcement',?) ON CONFLICT(setting) DO UPDATE SET value=excluded.value",(message,))
+                    operations.audit(c,u['id'],'announcement_updated')
+                return self.redirect('/portal#operations')
             if CLOUD and path=='/profile-name':
                 name=f.get('name','').strip()
                 if not 1<=len(name)<=60 or any(ord(ch)<32 for ch in name):return self.security_page(u,'Enter a name of 1–60 characters.',400)
@@ -779,6 +800,7 @@ class Handler(BaseHTTPRequestHandler):
                         if action=='grant':c.execute('INSERT INTO ai_test_accounts(user_id) VALUES(?) ON CONFLICT(user_id) DO NOTHING',(student['id'],))
                         else:c.execute('DELETE FROM ai_test_accounts WHERE user_id=?',(student['id'],))
                     else:raise ValueError('Invalid developer mode action.')
+                    operations.audit(c,u['id'],'ai_'+action)
                 return self.redirect()
             if path=='/account-state' and u['role']=='admin':
                 target=f.get('target','').strip().lower();action=f.get('action','')
@@ -790,8 +812,13 @@ class Handler(BaseHTTPRequestHandler):
                         c.execute('INSERT INTO account_suspensions(user_id) VALUES(?) ON CONFLICT(user_id) DO NOTHING',(row['id'],))
                         c.execute('DELETE FROM sessions WHERE user_id=?',(row['id'],))
                     else:c.execute('DELETE FROM account_suspensions WHERE user_id=?',(row['id'],))
+                    operations.audit(c,u['id'],'account_'+action,row['id'])
                 return self.redirect()
-            if path=='/mentor' and u['role']=='admin':add_user(f.get('username',''),f.get('name',''),f.get('password',''),'mentor');return self.redirect()
+            if path=='/mentor' and u['role']=='admin':
+                add_user(f.get('username',''),f.get('name',''),f.get('password',''),'mentor')
+                with connect() as c:operations.audit(c,u['id'],'mentor_created')
+                return self.redirect()
+
             if path=='/submit' and u['role']=='student':
                 label=f.get('label','').strip();raw=f.get('data','');data=json.loads(raw)
                 if not 1<=len(label)<=60 or len(raw.encode())>2*1024*1024 or not isinstance(data,dict):raise ValueError('Use a title and a JSON object under 2 MB.')

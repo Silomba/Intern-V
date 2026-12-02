@@ -36,6 +36,8 @@
    Object.assign(c,{title:'Registration service incident',brief:'Investigate registration service latency and connection-pool saturation in the simulated incident lab. Use the available evidence to choose, verify and document a safe response.',acceptance:['Inspect logs, metrics and recent changes','Choose a justified mitigation','Verify service recovery','Document the root cause and prevention measures'],incident:{id:'INC-0042',inspected:i.inspected,actions:i.actions,fixed:i.fixed,verified:i.verified,closed:i.closed}});
    if(include)c.incident.report=String(i.report||'');
   }
+  c.practiceProgress={completedTickets:completed().length,totalTickets:MISSIONS.length,completedProjects:PROJECTS.filter(p=>repoDone(p)).length,totalProjects:PROJECTS.length,source:'Browser practice record, not verified assessment'};
+  if(c.tests){c.tests.results=c.tests.results.slice(0,12);if(!c.tests.fresh)c.tests.warning='Stale checks; rerun before relying on them.';}
   c.conversation=currentHistory().filter(x=>x.kind==='live').slice(-3).map(x=>({question:x.question.slice(0,900),answer:x.answer.slice(0,1800)}));
   return c;
  }
@@ -65,6 +67,7 @@
   }else{
    lines.push('Make one small, justified change or write one concrete design decision. Check the remaining requirement: '+(checks[2]||checks[0]||'the expected outcome')+'. Explain what could still go wrong and how you will verify it.');
   }
+  if(c.tests?.results?.length&&!c.tests.fresh)lines.push('Your recorded checks may be stale. Run the tests on the current source before drawing a conclusion.');
   lines.push('Return to the task, try your next step, and record what happened.');
   return lines.join('\n\n');
  }
@@ -83,7 +86,7 @@
    (!messages.length?'<div class="eli-bubble eli-assistant"><strong>ELI</strong><p>Start with the problem requirements. Choose the kind of guidance you need, then try the suggested step yourself.</p></div>':messages.map(m=>'<div class="eli-bubble eli-you"><strong>You</strong><p>'+esc(m.question)+'</p></div><div class="eli-bubble eli-assistant"><strong>ELI <small>· '+(m.kind==='live'?'Live AI':'Offline rules (not AI)')+'</small></strong><p class="eli-answer">'+esc(m.answer)+'</p>'+(m.incomplete?'<p class="muted">Response incomplete.</p>':'')+'</div>').join(''))+
    (busy?'<div class="eli-bubble eli-assistant" role="status">Preparing guidance…</div>':'')+'</div><div class="eli-composer"><label for="mentorIntent">What help do you need?</label><select id="mentorIntent">'+[['start','How do I start?'],['next','Give me the next hint'],['attempt','Check my approach'],['verify','How do I test my solution?']].map(([k,l])=>'<option value="'+k+'" '+(intent===k?'selected':'')+'>'+l+'</option>').join('')+'</select>'+
    '<label for="aiQuestion">What have you tried? '+(intent==='attempt'?'(required)':'(optional)')+'</label><textarea id="aiQuestion" rows="3" maxlength="1500" placeholder="Explain your current approach, what failed, or where you are stuck…">'+esc(attempt)+'</textarea>'+
-   '<details class="eli-context" '+(settingsOpen?'open':'')+'><summary>Privacy & context</summary><label class="option"><input id="aiInclude" type="checkbox" '+(include?'checked':'')+'> Include the selected task’s current code and notes</label><p class="muted">The problem brief, recorded test outcomes and up to three recent live exchanges for this task are sent only with your consent. Guidance is saved in your browser and optional account backups. Exact live responses may be privately cached on the server for up to one hour to avoid duplicate requests.</p></details>'+
+   '<details class="eli-context" '+(settingsOpen?'open':'')+'><summary>Privacy & context</summary><label class="option"><input id="aiInclude" type="checkbox" '+(include?'checked':'')+'> Include the selected task’s current code and notes</label><p class="muted">The problem brief, aggregate practice progress, recorded test outcomes and up to three recent live exchanges for this task are sent only with your consent. Guidance is saved in your browser and optional account backups. Exact live responses may be privately cached on the server for up to one hour to avoid duplicate requests.</p></details>'+
    (window.CWE_ACCOUNT?'<label class="option eli-consent"><input id="aiConsent" type="checkbox" '+(consent?'checked':'')+'> Allow ELI to send this problem and my attempt to '+esc(connection?.providerName||'OpenAI')+' for this session.</label>':'')+
    '<p class="muted">Start with free offline guidance. Use live AI if you need help with your own attempt.</p><div class="eli-send-row"><button type="button" class="btn primary" data-ai="offline" '+(busy?'disabled':'')+'>Free offline hint</button><button type="button" class="btn" data-ai="send" '+(busy?'disabled':'')+'>'+(busy?'Getting hint…':'Get AI guidance')+'</button></div>'+
    (err?'<p class="eli-error" role="alert">'+esc(err)+'</p>':'')+
