@@ -15,6 +15,7 @@ jobs:
           python-version: '3.12'
       - run: python -m py_compile portal.py cloud.py registration.py recovery.py google_signin.py eli_mentor.py ai_service.py
       - run: python tests/check-recovery.py
+      - run: python tests/check-profile.py
       - run: python tests/check-cloud.py
       - run: python tests/check-portal.py
       - run: python tests/check-google.py

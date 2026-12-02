@@ -7,6 +7,9 @@ user_id INTEGER PRIMARY KEY REFERENCES users(id),
 token_hash TEXT NOT NULL UNIQUE, expires BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS recovery_enrollments(
 user_id INTEGER PRIMARY KEY REFERENCES users(id),
+email TEXT NOT NULL, token_hash TEXT NOT NULL, expires BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS email_changes(
+user_id INTEGER PRIMARY KEY REFERENCES users(id),
 email TEXT NOT NULL, token_hash TEXT NOT NULL, expires BIGINT NOT NULL);"""
 
 def digest(value):return hashlib.sha256(value.encode()).hexdigest()
@@ -36,6 +39,7 @@ def reset_password(connect,email,code,new_hash,postgres=False):
         c.execute('UPDATE users SET password=? WHERE id=?',(new_hash,uid))
         c.execute('DELETE FROM sessions WHERE user_id=?',(uid,))
         c.execute('DELETE FROM recovery_enrollments WHERE user_id=?',(uid,))
+        c.execute('DELETE FROM email_changes WHERE user_id=?',(uid,))
     return True
 
 def start_enrollment(connect,uid,email,origin):

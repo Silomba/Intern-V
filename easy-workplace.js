@@ -41,7 +41,6 @@
   if(next==='ai-tools'){view=next;updateChrome();root.innerHTML=aiTools();readAIStatus();}
   else if(next==='reviews'&&!window.CWE_ACCOUNT){view='ai-tools';updateChrome();root.innerHTML=aiTools();toast('Sign in to access AI Code Review.');}
   else original(next);
-  if(view==='settings'&&window.CWE_ACCOUNT?.cloud)root.insertAdjacentHTML('afterbegin','<article class="card" style="margin-bottom:16px"><h2>Account security</h2><p>Manage your verified recovery email and password recovery options.</p><a class="btn" href="/account-security">Account security</a></article>');
   if(view==='home'){root.innerHTML=homeScreen();if(!storageOK)root.insertAdjacentHTML('afterbegin','<div class="callout">Browser storage is unavailable. Export your work before leaving.</div>');}
   const crumb=$('#crumb');if(crumb&&names[view])crumb.textContent=names[view];
   if(more.has(view))document.getElementById('moreNav').open=true;
@@ -58,6 +57,7 @@
  window.addEventListener('resize',()=>{if(!window.matchMedia('(max-width:760px)').matches)closeMenu();});
  document.addEventListener('click',e=>{if(account.open&&!account.contains(e.target))account.open=false;if(account.contains(e.target)&&e.target.closest('button'))account.open=false;});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(account.open){account.open=false;account.querySelector('summary').focus();}else if(sidebar.classList.contains('open')){closeMenu();menu.focus();}}});
+ if(window.CWE_ACCOUNT?.cloud)$('#headerProfile').hidden=false;
  if(window.CWE_ACCOUNT){$('#headerSignOut').hidden=false;$('#headerSignOut').addEventListener('click',()=>$('#workplaceLogout').click());}
  render(view);syncMenu();
 })();
