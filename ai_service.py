@@ -94,7 +94,7 @@ def ask(uid, payload, *, developer=False):
     else:
         data={'model':selected_model,'instructions':instructions,'input':prompt,'store':False,'max_output_tokens':2600 if mode=='code_review' else 1400}
         endpoint='https://api.openai.com/v1/responses'
-    req=urllib.request.Request(endpoint,data=json.dumps(data).encode(),headers={'Authorization':'Bearer '+os.environ[key_name()].strip(),'Content-Type':'application/json'},method='POST')
+    req=urllib.request.Request(endpoint,data=json.dumps(data).encode(),headers={'Authorization':'Bearer '+os.environ[key_name()].strip(),'Content-Type':'application/json','Accept':'application/json','User-Agent':'Intern-V/3.6 (CodeWithEli server-side API client)'},method='POST')
     reserve(uid,developer)
     try:
         try:
@@ -108,21 +108,34 @@ def ask(uid, payload, *, developer=False):
                 result=json.loads(raw)
         except urllib.error.HTTPError as exc:
             code=''
+            error_type=''
+            edge_code=''
             try:
-                error=json.loads(exc.read(16384)).get('error',{})
-                code=error.get('code','') if isinstance(error,dict) else ''
+                body=exc.read(16384)
+                # Recognize a fixed gateway error signature without logging raw response content.
+                if exc.code==403 and re.search(rb'\berror\s+code\s*:\s*1010\b',body,re.I):edge_code='gateway_client_rejected'
+                error=json.loads(body).get('error',{})
+                if isinstance(error,dict):
+                    code=error.get('code','')
+                    error_type=error.get('type','')
             except (ValueError,OSError,AttributeError):pass
             # Only allow known categories in logs; never print provider bodies or keys.
             quota_codes={'insufficient_quota','billing_hard_limit_reached','credit_balance_exhausted','organization_usage_limit_exceeded','organization_spend_limit_exceeded','project_spend_limit_exceeded'}
-            known=quota_codes|{'rate_limit_exceeded','invalid_api_key','model_not_found','model_decommissioned','invalid_request_error','json_validate_failed'}
-            category=code if isinstance(code,str) and code in known else 'other'
+            known=quota_codes|{'rate_limit_exceeded','invalid_api_key','model_not_found','model_decommissioned','invalid_request_error','json_validate_failed','model_permission_blocked_org','model_permission_blocked_project','model_terms_required','permissions_error','permission_denied','authentication_error'}
+            category=edge_code or (code if isinstance(code,str) and code in known else error_type if isinstance(error_type,str) and error_type in known else 'other')
             retry=exc.headers.get('Retry-After','') if exc.headers else ''
             retry=retry if re.fullmatch(r'[0-9]{1,6}',retry) else ''
             logging.warning('AI provider=%s HTTP %s category=%s retry_after=%s',active,exc.code,category,retry or 'unknown')
             if exc.code==429:
                 if category in quota_codes:raise AIError(provider_name()+' quota is exhausted. Check provider billing or credits. Offline guidance is available.',429) from None
                 raise AIError(provider_name()+' rate or usage limit reached.'+(' Retry after '+retry+' seconds.' if retry else ' Try later.')+' Offline guidance is available.',429) from None
-            if exc.code in (401,403):raise AIError('The AI provider rejected the configured credentials or permissions. Contact the administrator.',502) from None
+            if exc.code==401:raise AIError(provider_name()+' rejected the API credentials (HTTP 401). Verify the key in Render.',502) from None
+            if exc.code==403:
+                if category=='model_permission_blocked_org':raise AIError('Groq organization settings block this model. Enable it in the Groq organization model permissions.',502) from None
+                if category=='model_permission_blocked_project':raise AIError('Groq project settings block this model. Enable it in the project model permissions.',502) from None
+                if category=='model_terms_required':raise AIError('The provider requires acceptance of model terms. Check the provider console.',502) from None
+                if category=='gateway_client_rejected':raise AIError('Groq gateway rejected the API client (HTTP 403 / 1010). Contact Groq support if this persists.',502) from None
+                raise AIError(provider_name()+' denied access (HTTP 403). Check project permissions, model terms and provider access policy.',502) from None
             if exc.code==404 or category in ('model_not_found','model_decommissioned'):raise AIError('The configured '+provider_name()+' model is unavailable. Contact the administrator.',502) from None
             if exc.code in (400,422):raise AIError(provider_name()+' rejected the request or its response format. Check administrator diagnostics.',502) from None
             raise AIError('AI provider temporarily unavailable. Use free local coaching.',502) from None

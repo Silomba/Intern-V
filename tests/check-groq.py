@@ -15,6 +15,7 @@ class Provider:
  def open(self,req,timeout):
   assert req.full_url=='https://api.groq.com/openai/v1/chat/completions'
   assert req.get_header('Authorization')=='Bearer mock-groq-key'
+  assert req.get_header('User-agent').startswith('Intern-V/')
   data=json.loads(req.data)
   assert data['model']=='openai/gpt-oss-120b' and data['reasoning_effort']=='low'
   assert 'tools' not in data and data['stream'] is False
@@ -50,6 +51,13 @@ with patch.dict(os.environ,{'CWE_AI_PROVIDER':'groq','CWE_AI_MODEL':'openai/gpt-
  with patch.object(ai_service.urllib.request,'build_opener',return_value=Limited()):
   try:ai_service.ask(999,payload,developer=True);raise AssertionError('Expected limit')
   except ai_service.AIError as e:assert e.status==429 and '12 seconds' in str(e)
+ class Forbidden:
+  def __init__(self,body):self.body=body
+  def open(self,req,timeout):raise urllib.error.HTTPError(req.full_url,403,'Forbidden',{},io.BytesIO(self.body))
+ for body,expected in [(b'{"error":{"code":"model_permission_blocked_org","type":"permissions_error"}}','organization settings'),(b'{"error":{"code":"model_permission_blocked_project"}}','project settings'),(b'{"error":{"code":"model_terms_required"}}','model terms'),(b'error code: 1010','gateway rejected')]:
+  with patch.object(ai_service.urllib.request,'build_opener',return_value=Forbidden(body)):
+   try:ai_service.ask(999,payload,developer=True);raise AssertionError('Expected forbidden response')
+   except ai_service.AIError as e:assert e.status==502 and expected in str(e)
  with patch.dict(os.environ,{'GROQ_API_KEY':''}):assert not ai_service.configured() and 'GROQ_API_KEY' in ai_service.configuration_error()
  with patch.dict(os.environ,{'CWE_AI_MODEL':'gpt-5-mini'}):assert not ai_service.configured() and 'OpenAI API' in ai_service.configuration_error()
 print('PASS: Groq endpoint, provider consent, isolated credentials, structured reviews/interviews, rate limits and no reasoning exposure.')
