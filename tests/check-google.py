@@ -4,7 +4,8 @@ from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 os.environ.pop('DATABASE_URL',None)
-import portal, cloud, google_signin
+import portal, cloud
+from backend import google_signin
 with tempfile.TemporaryDirectory() as tmp:
     portal.DB=Path(tmp)/'oauth.db';portal.init()
     os.environ['GOOGLE_CLIENT_ID']='mock-client';os.environ['GOOGLE_CLIENT_SECRET']='mock-secret'

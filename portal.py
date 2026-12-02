@@ -61,6 +61,7 @@ def init():
         CREATE TABLE IF NOT EXISTS ai_test_settings(setting TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS ai_response_cache(user_id INTEGER NOT NULL REFERENCES users(id), cache_key TEXT NOT NULL, response TEXT NOT NULL, expires BIGINT NOT NULL, PRIMARY KEY(user_id,cache_key));
         CREATE TABLE IF NOT EXISTS ai_usage_daily(day BIGINT NOT NULL, mode TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0, responses INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, hits INTEGER NOT NULL DEFAULT 0, input_tokens BIGINT NOT NULL DEFAULT 0, output_tokens BIGINT NOT NULL DEFAULT 0, cached_tokens BIGINT NOT NULL DEFAULT 0, token_reports INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,mode));""")
+        c.execute('DELETE FROM ai_response_cache WHERE expires<=?',(int(time.time()),))
         # Pre-release: mode enabled, but no account bypasses quotas without an explicit administrator grant.
         c.execute("INSERT INTO ai_test_settings(setting,value) VALUES('enabled','true') ON CONFLICT(setting) DO NOTHING")
 def reserve_limit(bucket,seconds,limit):
@@ -86,7 +87,7 @@ def ai_daily_allowed(u,developer=False,mode=None):
 
 AI_CACHE_LOCK=threading.Lock()
 AI_PENDING=set()
-CACHE_MODES={'study_explain','study_quiz','task_mentor','code_review','interview_evaluation','interview_turn','interview_batch'}
+CACHE_MODES={'task_mentor','code_review','interview_evaluation','interview_turn','interview_batch'}
 def ai_usage_record(mode,event,usage=None):
     if mode not in ai_service.MODES:return
     usage=usage or {}
@@ -590,12 +591,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_content_type()!='application/json':return self.json_reply(415,{'error':'JSON required.'})
         try:n=int(self.headers.get('Content-Length','0'))
         except ValueError:n=0
-        if not 0<n<=1450000:return self.json_reply(413,{'error':'File too large; use a file under 1 MB.'})
+        if not 0<n<=study_library.MAX_REQUEST:return self.json_reply(413,{'error':'File too large; maximum 6 MB (6 MiB).'})
         if not reserve_limit('library-extract:'+str(u['id']),3600,12) or not reserve_limit('library-extract-global',3600,60):return self.json_reply(429,{'error':'Document import limit reached. Try later or use text notes.'})
+        if not study_library.REQUEST_SLOTS.acquire(False):return self.json_reply(429,{'error':'Document reader is busy. Try again shortly.'})
         try:
             content=study_library.extract(json.loads(self.rfile.read(n)))
             return self.json_reply(200,content)
         except (ValueError,TypeError,RecursionError) as exc:return self.json_reply(400,{'error':str(exc)[:180] if isinstance(exc,study_library.ImportErrorSafe) else 'Invalid or unsupported document.'})
+        finally:study_library.REQUEST_SLOTS.release()
     def ai_post(self):
         u=self.user()
         if not u or u['role']!='student' or not hmac.compare_digest(self.headers.get('X-CWE-CSRF',''),u['csrf']):return self.json_reply(403,{'error':'Invalid student session.'})

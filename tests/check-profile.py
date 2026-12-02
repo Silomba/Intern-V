@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import portal, cloud, registration
+import portal, cloud
+from backend import registration
 with tempfile.TemporaryDirectory() as tmp:
     portal.DB=Path(tmp)/'profile.sqlite3';portal.init()
     app=cloud.make_app('https://beta.example.test')

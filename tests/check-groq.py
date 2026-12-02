@@ -3,7 +3,7 @@ import os, sys, json, io, urllib.error
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import ai_service
+from backend import ai_service
 payload={'mode':'debug','role':'DK','trainingMode':'learning','question':'Explain regression tests','context':{'brief':'Synthetic sample'},'consent':True,'consentProvider':'groq'}
 class Response:
  def __init__(self,content,finish='stop'):self.content=content;self.finish=finish

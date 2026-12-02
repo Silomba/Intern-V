@@ -37,7 +37,8 @@ def make_app(origin):
             elif method=='POST':
                 try:n=int(env.get('CONTENT_LENGTH','0'))
                 except ValueError:n=-1
-                if not 0<n<=portal.MAX:h.reply(413,'Missing or excessive request body','text/plain; charset=utf-8')
+                limit=portal.study_library.MAX_REQUEST if path=='/api/library/extract' else portal.MAX
+                if not 0<n<=limit:h.reply(413,'Missing or excessive request body','text/plain; charset=utf-8')
                 else:h.do_POST()
             elif path[1:] in portal.STATIC and path!='/index.html':
                 # No database connection for static assets, no arbitrary path serving.

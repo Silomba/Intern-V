@@ -2,7 +2,8 @@
 import os,sys,pathlib,tempfile,io,base64,zipfile,json,urllib.parse
 os.environ.pop('DATABASE_URL',None)
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
-import portal,cloud,study_library
+import portal, cloud
+from backend import study_library
 from wsgiref.util import setup_testing_defaults
 from unittest.mock import patch
 with tempfile.TemporaryDirectory() as tmp:
@@ -26,6 +27,9 @@ with tempfile.TemporaryDirectory() as tmp:
     status,headers,body=request('/my-library',cookie=cookie)
     assert status==200 and b'My Library' in body and b'study-clock.js' in body and "connect-src 'self'" in headers['Content-Security-Policy']
     assert request('/study-library.js')[0]==200
+    assert b'Erase library and history' in body
+    assert b'6 MB' in body
+    assert request('/backend/study_library.py')[0]==404
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,'w') as z:z.writestr('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Study test notes.</w:t></w:r></w:p></w:body></w:document>')
     payload={'kind':'docx','data':base64.b64encode(buf.getvalue()).decode()}
@@ -37,6 +41,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert status==200 and json.loads(body)['text']=='Study test notes.'
     assert request('/api/library/extract',{'kind':'pdf','data':'bad'},cookie,'student-csrf')[0]==400
     assert request('/api/library/extract',{'kind':'html','data':'bad'},cookie,'student-csrf')[0]==400
+    # Exercise a valid file exceeding the former gateway limit.
+    large=io.BytesIO()
+    with zipfile.ZipFile(large,'w') as z:
+        z.writestr('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Large import.</w:t></w:r></w:p></w:body></w:document>')
+        z.writestr('padding.bin',b'x'*(5*1024*1024))
+    status,_,body=request('/api/library/extract',{'kind':'docx','data':base64.b64encode(large.getvalue()).decode()},cookie,'student-csrf')
+    assert status==200 and json.loads(body)['text']=='Large import.',(status,body[:200])
+    oversized={'kind':'docx','data':base64.b64encode(b'x'*(study_library.MAX_FILE+1)).decode()}
+    assert request('/api/library/extract',oversized,cookie,'student-csrf')[0] in (400,413)
+    assert request('/api/ai/ask',oversized,cookie,'student-csrf')[0]==413
+    assert 'study_explain' not in portal.CACHE_MODES and 'study_quiz' not in portal.CACHE_MODES
     with patch.object(portal.ai_service,'configured',return_value=True):
         assert request('/api/ai/ask',{'mode':'study_explain','consent':False},cookie,'student-csrf')[0]==400
     # Make a tiny text PDF; offsets calculated from actual byte positions.

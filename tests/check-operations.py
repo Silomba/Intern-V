@@ -2,7 +2,8 @@
 import sys, tempfile, pathlib, os
 os.environ.pop('DATABASE_URL',None)
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
-import portal, operations
+import portal
+from backend import operations
 with tempfile.TemporaryDirectory() as tmp:
     portal.DB=pathlib.Path(tmp)/'test.sqlite3'
     portal.init()
