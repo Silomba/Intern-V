@@ -93,3 +93,7 @@ Student registration, recovery and password changes accept 6–128 characters an
 
 ### Administrator email services
 Open `/admin/email` from the administrator dashboard. The page shows Resend configuration, sender, verification status and the latest test outcome for the signed-in admin. API keys remain in Render environment variables and are never displayed. Test messages go only to the admin's verified recovery address; provider acceptance is not proof of inbox delivery. An additive `email_admin_tests` table is initialized automatically on startup; it stores only the administrator ID, timestamp and provider acceptance result.
+
+
+### Operations and workspace upgrade (review candidate)
+Additive operations tables record unique password sign-ins (UTC day, 90-day write-time cleanup), selected administrator actions, and a student service announcement. Google sign-ins are not included in the new activity measure. Profile users can revoke other sessions after current-password confirmation. The project editor gains indentation, wrapping, cursor position and a simulated terminal; it never executes shell commands. ELI receives aggregate practice progress with the existing consent workflow. Dark mode is device-local and needs browser/accessibility validation. No remote language runner, MFA, automatic database backups or production security audit is claimed. Run `python tests/check-operations.py` and existing suites before merging.
