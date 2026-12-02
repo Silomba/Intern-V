@@ -18,6 +18,8 @@ jobs:
       - run: python -m compileall -q portal.py cloud.py backend
       - run: pip install 'pypdf>=5,<7'
       - run: python tests/check-study-library.py
+      - run: python tests/check-study-exam.py
+      - run: python tests/check-account-lifecycle.py
       - run: python tests/check-operations.py
       - run: python tests/check-recovery.py
       - run: python tests/check-profile.py
@@ -31,7 +33,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check web/easy-workplace.js && node --check web/cloud-backup.js && node --check web/ai-lab.js && node --check web/platform-upgrade.js
-      - run: node --check web/study-library.js && node tests/check-study-clock.cjs
+      - run: node --check web/study-library.js && node --check web/account-lifecycle.js && node tests/check-study-clock.cjs
       - run: node tests/check.js && node tests/check-projects.cjs
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/check-browser-fixture.py && python tests/check-onboarding.py --fixture && python tests/check-ai-browser.py && python tests/check-team.py

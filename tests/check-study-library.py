@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as tmp:
     oversized={'kind':'docx','data':base64.b64encode(b'x'*(study_library.MAX_FILE+1)).decode()}
     assert request('/api/library/extract',oversized,cookie,'student-csrf')[0] in (400,413)
     assert request('/api/ai/ask',oversized,cookie,'student-csrf')[0]==413
-    assert 'study_explain' not in portal.CACHE_MODES and 'study_quiz' not in portal.CACHE_MODES
+    assert not {'study_explain','study_quiz','study_exam'}.intersection(portal.CACHE_MODES)
     with patch.object(portal.ai_service,'configured',return_value=True):
         assert request('/api/ai/ask',{'mode':'study_explain','consent':False},cookie,'student-csrf')[0]==400
     # Make a tiny text PDF; offsets calculated from actual byte positions.
